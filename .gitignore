@@ -1,0 +1,6 @@
+ws/build/
+ws/install/
+ws/log/
+maps/
+__pycache__/
+*.pyc

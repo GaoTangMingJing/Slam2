@@ -1,0 +1,61 @@
+/**:
+  ros__parameters:
+    use_sim_time: true
+    frame_id: base_footprint
+    wait_for_transform: 0.2
+    approx_sync: false
+    topic_queue_size: 5
+    sync_queue_size: 10
+
+/rtabmap/rgbd_sync:
+  ros__parameters:
+    # Gazebo publishes identical RGB/depth/CameraInfo stamps; 32FC1 is in metres.
+    # RELIABLE matches sim_bridge and avoids fragmentation losses on large images.
+    qos: 1
+    qos_camera_info: 1
+    depth_scale: 1.0
+
+/rtabmap/rgbd_odometry:
+  ros__parameters:
+    subscribe_rgbd: true
+    odom_frame_id: odom
+    publish_tf: true
+    qos: 1
+    qos_camera_info: 1
+    wait_imu_to_init: false
+    # Bound CPU work without changing the camera or its image resolution/rate.
+    max_update_rate: 30.0
+    always_process_most_recent_frame: true
+    Odom/Strategy: "0"
+    Reg/Strategy: "0"
+
+/rtabmap/rtabmap:
+  ros__parameters:
+    subscribe_rgbd: true
+    subscribe_depth: false
+    subscribe_rgb: false
+    subscribe_stereo: false
+    subscribe_scan: false
+    subscribe_scan_cloud: false
+    subscribe_odom_info: true
+    # Consume visual /odom messages; do not look up a wheel-odometry TF.
+    odom_frame_id: ""
+    map_frame_id: map
+    publish_tf: true
+    qos_image: 1
+    qos_odom: 1
+    qos_camera_info: 1
+    Mem/IncrementalMemory: "true"
+    Mem/InitWMWithAllNodes: "false"
+    Mem/DepthCompressionFormat: ".png"
+    Rtabmap/DetectionRate: "1.0"
+    Reg/Strategy: "0"
+    Grid/Sensor: "1"
+    Grid/RangeMax: "30.0"
+    Grid/CellSize: "0.10"
+    Grid/DepthDecimation: "4"
+    # Level garage floor: classify relative to base_footprint, exclude the roof.
+    Grid/NormalsSegmentation: "false"
+    Grid/MaxGroundHeight: "0.15"
+    Grid/MaxObstacleHeight: "3.0"
+    cloud_output_voxelized: true

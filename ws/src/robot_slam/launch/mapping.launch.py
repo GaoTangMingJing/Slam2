@@ -1,0 +1,62 @@
+"""Start Fortress and pure RGB-D mapping; every run creates a new database."""
+from datetime import datetime
+import os
+from pathlib import Path
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, OpaqueFunction
+from launch.conditions import IfCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+
+
+def launch_setup(context):
+    share = Path(get_package_share_directory('robot_slam'))
+    database = Path(LaunchConfiguration('database_path').perform(context)).expanduser().resolve()
+    if database.exists():
+        raise FileExistsError(f'Mapping needs a new database path; already exists: {database}')
+    database.parent.mkdir(parents=True, exist_ok=True)
+    config = str(share / 'config/mapping.yaml')
+    return [
+        LogInfo(msg=f'RGB-D mapping database: {database} (saved on Ctrl+C)'),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(
+                get_package_share_directory('robot_sim'), 'launch/sim.launch.py')),
+            condition=IfCondition(LaunchConfiguration('start_sim')),
+            launch_arguments={
+                'gui': LaunchConfiguration('gui'),
+                'publish_wheel_tf': 'false',
+            }.items()),
+        Node(package='rtabmap_sync', executable='rgbd_sync', name='rgbd_sync',
+             namespace='rtabmap', output='screen', parameters=[config],
+             remappings=[('rgb/image', '/camera/color/image_raw'),
+                         ('depth/image', '/camera/depth/image_raw'),
+                         ('rgb/camera_info', '/camera/color/camera_info')]),
+        Node(package='rtabmap_odom', executable='rgbd_odometry', name='rgbd_odometry',
+             namespace='rtabmap', output='screen', parameters=[config],
+             remappings=[('odom', '/odom')]),
+        Node(package='rtabmap_slam', executable='rtabmap', name='rtabmap',
+             namespace='rtabmap', output='screen',
+             parameters=[config, {'database_path': str(database)}],
+             remappings=[('odom', '/odom'), ('map', '/map')],
+             sigterm_timeout='30'),
+        Node(package='rviz2', executable='rviz2', name='mapping_rviz',
+             output='screen', parameters=[{'use_sim_time': True}],
+             arguments=['-d', str(share / 'config/mapping.rviz')],
+             condition=IfCondition(LaunchConfiguration('rviz'))),
+    ]
+
+
+def generate_launch_description():
+    database = Path.cwd() / 'maps' / f'garage_{datetime.now():%Y%m%d_%H%M%S_%f}.db'
+    return LaunchDescription([
+        DeclareLaunchArgument('start_sim', default_value='true',
+                              description='Start the existing robot_sim Fortress simulation.'),
+        DeclareLaunchArgument('gui', default_value='true', description='Show the Gazebo GUI.'),
+        DeclareLaunchArgument('rviz', default_value='true', description='Show the map in RViz2.'),
+        DeclareLaunchArgument('database_path', default_value=str(database),
+                              description='New .db file; existing files are never overwritten.'),
+        OpaqueFunction(function=launch_setup),
+    ])

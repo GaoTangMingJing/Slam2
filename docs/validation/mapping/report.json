@@ -1,0 +1,32 @@
+{
+  "status": "PASS",
+  "drove": true,
+  "ground_truth_distance_m": 31.98654728915676,
+  "visual_odometry_samples": 1306,
+  "tracking_lost_messages": 0,
+  "inliers_min_median_max": [
+    242.0,
+    333.0,
+    927.0
+  ],
+  "position_rmse_m_initial_pose_alignment_only": 0.01944260160332756,
+  "position_max_error_m": 0.03418909760071106,
+  "position_final_error_m": 0.024579972552830905,
+  "keyframes": 57,
+  "global_loop_closures": 15,
+  "proximity_closures": 25,
+  "cloud_points": 76058,
+  "occupancy_size": [
+    445,
+    283
+  ],
+  "occupancy_resolution_m": 0.10000000149011612,
+  "known_cells": 28930,
+  "occupied_cells": 1277,
+  "tf_map_to_camera": true,
+  "optimized_keyframes_evaluated": 56,
+  "optimized_keyframe_rmse_m": 0.016357152503989524,
+  "optimized_keyframe_max_error_m": 0.026982620078733748,
+  "database_integrity": "ok",
+  "database_has_ground_truth_poses": false
+}

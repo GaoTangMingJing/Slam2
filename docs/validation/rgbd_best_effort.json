@@ -1,0 +1,73 @@
+{
+  "status": "PASS",
+  "resolution": [
+    1280,
+    720
+  ],
+  "rgb_encoding": "rgb8",
+  "depth_encoding": "32FC1",
+  "depth_unit": "metres (Gazebo 32FC1, depth_scale=1)",
+  "frame_id": "camera_optical_frame",
+  "intrinsics": [
+    [
+      924.532674541467,
+      0.0,
+      640.0
+    ],
+    [
+      0.0,
+      924.5326745414669,
+      360.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "distortion": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "exact_triples": 204,
+  "exact_match_ratio": 0.9026548672566371,
+  "rates": {
+    "rgb": {
+      "received": 230,
+      "sim_hz": 56.57114624505929,
+      "wall_hz": 28.737052409680793,
+      "max_interval_sim_ms": 48.0
+    },
+    "depth": {
+      "received": 226,
+      "sim_hz": 55.36417322834646,
+      "wall_hz": 28.237277585164605,
+      "max_interval_sim_ms": 48.0
+    },
+    "info": {
+      "received": 256,
+      "sim_hz": 62.5,
+      "wall_hz": 31.985588769036013,
+      "max_interval_sim_ms": 16.0
+    }
+  },
+  "valid_depth_fraction": 0.999814453125,
+  "depth_percentiles_m_p1_p50_p99": [
+    4.021020889282227,
+    6.386966705322266,
+    26.603517532348633
+  ],
+  "center_depth_m": 14.114463806152344,
+  "grayscale_std": 51.625140309477445,
+  "laplacian_variance": 421.4593151777749,
+  "orb_keypoints": 1501,
+  "camera_origin_in_base_footprint_m": [
+    1.304157830845203,
+    0.0,
+    2.1167921400644802
+  ],
+  "warnings": []
+}
