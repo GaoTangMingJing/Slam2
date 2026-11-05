@@ -1,0 +1,12 @@
+/rtabmap/rtabmap:
+  ros__parameters:
+    Mem/IncrementalMemory: "false"
+    Mem/InitWMWithAllNodes: "true"
+    Mem/LocalizationReadOnly: "true"
+    Mem/LocalizationDataSaved: "false"
+    RGBD/StartAtOrigin: "true"
+    RGBD/LinearUpdate: "0"
+    RGBD/AngularUpdate: "0"
+    # Only confirmed visual map matches can arm navigation.
+    pub_loc_pose_only_when_localizing: true
+    map_always_update: false

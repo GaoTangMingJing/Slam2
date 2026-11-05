@@ -2,5 +2,7 @@ ws/build/
 ws/install/
 ws/log/
 maps/
+navigation_runs/
 __pycache__/
 *.pyc
+.pytest_cache/

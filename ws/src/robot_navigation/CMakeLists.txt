@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.8)
+project(robot_navigation)
+find_package(ament_cmake REQUIRED)
+find_package(RTABMap REQUIRED COMPONENTS core)
+find_package(OpenCV REQUIRED COMPONENTS core imgcodecs)
+add_executable(prepare_navigation_map src/prepare_navigation_map.cpp)
+target_compile_features(prepare_navigation_map PRIVATE cxx_std_14)
+target_link_libraries(prepare_navigation_map PRIVATE rtabmap::core ${OpenCV_LIBRARIES})
+install(TARGETS prepare_navigation_map DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME}
+  PATTERN "__pycache__" EXCLUDE)
+install(PROGRAMS scripts/navigation_guard.py scripts/navigate_to.py
+  DESTINATION lib/${PROJECT_NAME})
+if(BUILD_TESTING)
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(navigation_checks test TIMEOUT 60)
+endif()
+ament_package()

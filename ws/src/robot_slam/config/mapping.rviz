@@ -5,7 +5,7 @@ Panels:
     Property Tree Widget:
       Expanded: ~
       Splitter Ratio: 0.5
-    Tree Height: 527
+    Tree Height: 651
   - Class: rviz_common/Views
     Expanded:
       - /Current View1
@@ -191,7 +191,7 @@ Visualization Manager:
       Use Timestamp: false
       Value: true
     - Class: rviz_default_plugins/Image
-      Enabled: false
+      Enabled: true
       Max Value: 1
       Median window: 5
       Min Value: 0
@@ -202,20 +202,6 @@ Visualization Manager:
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Best Effort
-        Value: /camera/color/image_raw
-      Value: false
-    - Class: rviz_default_plugins/Image
-      Enabled: true
-      Max Value: 1
-      Median window: 5
-      Min Value: 0
-      Name: Image
-      Normalize Range: true
-      Topic:
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
         Value: /camera/color/image_raw
       Value: true
   Enabled: true
@@ -264,11 +250,9 @@ Window Geometry:
   Height: 1356
   Hide Left Dock: false
   Hide Right Dock: false
-  Image:
-    collapsed: false
-  QMainWindow State: 000000ff00000000fd0000000100000000000002af000004b0fc0200000004fb000000100044006900730070006c006100790073010000006e0000027d0000018200fffffffb0000001400430061006d006500720061002000520047004200000003b9000001650000004a00fffffffb0000000a005600690065007700730000000252000001320000013200fffffffb0000000a0049006d00610067006501000002f7000002270000004a00ffffff000004a5000004b000000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  QMainWindow State: 000000ff00000000fd0000000100000000000002af000004b0fc0200000004fb000000100044006900730070006c006100790073010000006e000002f90000018200fffffffb0000001400430061006d00650072006100200052004700420100000373000001ab0000004a00fffffffb0000000a005600690065007700730000000252000001320000013200fffffffb0000000a0049006d006100670065000000037b000001a30000000000000000000004a5000004b000000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
   Views:
     collapsed: false
   Width: 1888
-  X: 302
-  Y: 163
+  X: 2892
+  Y: 213
