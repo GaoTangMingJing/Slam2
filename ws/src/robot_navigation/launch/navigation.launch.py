@@ -6,7 +6,7 @@ import subprocess
 
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -79,13 +79,17 @@ def launch_setup(context):
              parameters=[{'use_sim_time': True}]),
         Node(package='rtabmap_sync', executable='rgbd_sync', namespace='rtabmap', name='rgbd_sync',
              parameters=[mapping_config], output='screen',
+             arguments=['--ros-args', '--log-level', LaunchConfiguration('rtabmap_log_level')],
              remappings=[('rgb/image', '/camera/color/image_raw'),
                          ('depth/image', '/camera/depth/image_raw'),
                          ('rgb/camera_info', '/camera/color/camera_info')]),
         Node(package='rtabmap_odom', executable='rgbd_odometry', namespace='rtabmap',
              name='rgbd_odometry', parameters=[mapping_config], output='screen',
+             arguments=['--ros-args', '--log-level', LaunchConfiguration('rtabmap_log_level')],
              remappings=[('odom', '/odom')]),
         Node(package='rtabmap_slam', executable='rtabmap', namespace='rtabmap', name='rtabmap',
+             arguments=[LaunchConfiguration('rtabmap_core_log_level'), '--ros-args',
+                        '--log-level', LaunchConfiguration('rtabmap_log_level')],
              parameters=[mapping_config, str(share / 'config/localization.yaml'),
                          {'database_path': str(snapshot),
                           'initial_pose': LaunchConfiguration('initial_pose').perform(context)}],
@@ -115,7 +119,7 @@ def launch_setup(context):
              parameters=[{'use_sim_time': True, 'autostart': True, 'node_names': ['map_server']}]),
     ]
     servers = [('nav2_planner', 'planner_server'), ('nav2_controller', 'controller_server'),
-               ('nav2_smoother', 'smoother_server'), ('nav2_behaviors', 'behavior_server'),
+               ('nav2_behaviors', 'behavior_server'),
                ('nav2_bt_navigator', 'bt_navigator'), ('nav2_waypoint_follower', 'waypoint_follower'),
                ('nav2_velocity_smoother', 'velocity_smoother')]
     for package, executable in servers:
@@ -128,13 +132,29 @@ def launch_setup(context):
         actions.append(Node(package=package, executable=executable, name=executable,
                             parameters=[str(runtime_params)], output='screen', remappings=remappings))
     actions.extend([
+        LogInfo(msg=f'Navigation rosbag: {session / "rosbag"}',
+                condition=IfCondition(LaunchConfiguration('record'))),
+        # Optional, standard rosbag2 diagnostics. No camera images/depth are recorded.
+        ExecuteProcess(
+            cmd=['ros2', 'bag', 'record', '--use-sim-time', '--include-hidden-topics',
+                 '-o', str(session / 'rosbag'),
+                 '/clock', '/tf', '/tf_static', '/plan', '/received_global_plan',
+                 '/lookahead_collision_arc', '/lookahead_point', '/odom', '/joint_states',
+                 '/navigation/cmd_vel_raw', '/navigation/cmd_vel', '/cmd_vel', '/sim/cmd_vel',
+                 '/sim/ground_truth', '/navigation/status', '/navigation/ready',
+                 '/global_costmap/costmap', '/local_costmap/costmap',
+                 '/local_costmap/published_footprint', '/camera/obstacles',
+                 '/rtabmap/odom_info', '/rtabmap/localization_pose',
+                 '/navigate_to_pose/_action/feedback', '/navigate_to_pose/_action/status'],
+            condition=IfCondition(LaunchConfiguration('record')), output='log',
+            sigterm_timeout='30'),
         Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
              name='lifecycle_manager_navigation', output='screen',
              # Servers may initialize before relocalization; the guard alone permits motion.
              parameters=[{'use_sim_time': True, 'autostart': True,
                           'node_names': [name for _, name in servers]}]),
         Node(package='robot_navigation', executable='navigation_guard.py', name='navigation_guard',
-             output='screen', parameters=[{'use_sim_time': True}]),
+             output='screen', parameters=[str(runtime_params)]),
         Node(package='rviz2', executable='rviz2', name='navigation_rviz', output='screen',
              parameters=[{'use_sim_time': True}],
              arguments=['-d', LaunchConfiguration('rviz_config')],
@@ -150,6 +170,12 @@ def generate_launch_description():
         DeclareLaunchArgument('start_sim', default_value='true'),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('rviz', default_value='true'),
+        DeclareLaunchArgument('record', default_value='false',
+                              description='Record paths, commands, steering and diagnostic poses with rosbag2.'),
+        DeclareLaunchArgument('rtabmap_log_level', default_value='error',
+                              description='RTAB-Map/RGB-D log level; use info for per-frame diagnostics.'),
+        DeclareLaunchArgument('rtabmap_core_log_level', default_value='--uerror',
+                              description='RTAB-Map core logger level; use --uwarn for core warnings.'),
         DeclareLaunchArgument('rviz_config', default_value=str(
             Path(get_package_share_directory('robot_navigation')) / 'config/navigation.rviz')),
         DeclareLaunchArgument('x', default_value='-8.0', description='Gazebo spawn x in world coordinates.'),

@@ -28,7 +28,7 @@ LAUNCH = module('navigation_launch_under_test', ROOT / 'launch/navigation.launch
 
 def guard(monkeypatch):
     node = GUARD.NavigationGuard.__new__(GUARD.NavigationGuard)
-    node.radius, node.max_speed = 4.3, 1.5
+    node.radius, node.max_speed = 4.1, 1.5
     node.localized, node.active, node.lost = True, True, False
     node.matches = 0
     node.last_odom = node.last_cloud = node.last_command = 100.0
@@ -150,8 +150,31 @@ def test_planner_and_controller_respect_vehicle_kinematics():
     controller = config['controller_server']['ros__parameters']['FollowPath']
     assert planner['minimum_turning_radius'] >= 1.6/math.tan(0.55) + 1.5
     assert planner['motion_model_for_search'] == 'DUBIN'
+    assert controller['plugin'] == 'nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController'
     assert not controller['use_rotate_to_heading'] and not controller['allow_reversing']
+    physical_radius = 1.6/math.tan(0.55) + 1.5
+    guard = config['navigation_guard']['ros__parameters']
+    assert guard['minimum_turning_radius'] == pytest.approx(physical_radius)
+    assert guard['minimum_turning_radius'] < planner['minimum_turning_radius']
+    smoother = config['velocity_smoother']['ros__parameters']
+    assert smoother['max_velocity'][2] >= controller['desired_linear_vel'] / physical_radius
     assert not config['controller_server']['ros__parameters']['goal_checker']['stateful']
+
+
+def test_goal_approach_allows_time_for_speed_smoothing():
+    config = yaml.safe_load((ROOT / 'config/nav2.yaml').read_text())
+    server = config['controller_server']['ros__parameters']
+    controller = server['FollowPath']
+    smoother = config['velocity_smoother']['ros__parameters']
+    speed = controller['desired_linear_vel']
+    deceleration = -smoother['max_decel'][0]
+    latency = 1.0 / server['controller_frequency'] + 1.0 / smoother['smoothing_frequency']
+    # At entry to a straight linear approach profile, a = v^2 / D.
+    # The old 1 m range demanded 2.25 m/s² with only 0.5 m/s² available.
+    assert controller['approach_velocity_scaling_dist'] >= speed**2 / deceleration + speed * latency
+    # Residual creep must be stoppable inside the positional goal tolerance.
+    creep = controller['min_approach_linear_velocity']
+    assert creep**2 / (2 * deceleration) + creep * latency < server['goal_checker']['xy_goal_tolerance']
 
 
 def test_rviz_goal_tool_has_action_panel_and_real_camera_topics():

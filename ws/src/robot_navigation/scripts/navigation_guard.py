@@ -18,7 +18,7 @@ from std_srvs.srv import Trigger
 class NavigationGuard(Node):
     def __init__(self):
         super().__init__('navigation_guard')
-        self.radius = float(self.declare_parameter('minimum_turning_radius', 4.3).value)
+        self.radius = float(self.declare_parameter('minimum_turning_radius', 1.6 / math.tan(0.55) + 1.5).value)
         self.max_speed = float(self.declare_parameter('max_speed', 1.5).value)
         if self.radius <= 0 or self.max_speed <= 0:
             raise ValueError('Turning radius and maximum speed must be positive')

@@ -7,6 +7,7 @@ Panels:
         - /Global Options1
         - /TF1/Frames1
         - /TF1/Tree1
+        - /Controller1
       Splitter Ratio: 0.5833333134651184
     Tree Height: 478
   - Class: rviz_common/Views
@@ -356,13 +357,13 @@ Visualization Manager:
           Head Diameter: 0.30000001192092896
           Head Length: 0.20000000298023224
           Length: 0.30000001192092896
-          Line Style: Lines
-          Line Width: 0.029999999329447746
-          Name: Local Plan
+          Line Style: Billboards
+          Line Width: 0.05999999865889549
+          Name: RPP Reference Path
           Offset:
             X: 0
             Y: 0
-            Z: 0
+            Z: 0.07999999821186066
           Pose Color: 255; 85; 255
           Pose Style: None
           Radius: 0.029999999329447746
@@ -374,7 +375,57 @@ Visualization Manager:
             Filter size: 10
             History Policy: Keep Last
             Reliability Policy: Reliable
-            Value: /local_plan
+            Value: /received_global_plan
+          Value: true
+        - Alpha: 1
+          Buffer Length: 1
+          Class: rviz_default_plugins/Path
+          Color: 0; 255; 100
+          Enabled: true
+          Head Diameter: 0.30000001192092896
+          Head Length: 0.20000000298023224
+          Length: 0.30000001192092896
+          Line Style: Billboards
+          Line Width: 0.05999999865889549
+          Name: RPP Predicted Arc
+          Offset:
+            X: 0
+            Y: 0
+            Z: 0.11999999731779099
+          Pose Color: 255; 85; 255
+          Pose Style: None
+          Radius: 0.029999999329447746
+          Shaft Diameter: 0.10000000149011612
+          Shaft Length: 0.10000000149011612
+          Topic:
+            Depth: 1
+            Durability Policy: Volatile
+            Filter size: 10
+            History Policy: Keep Last
+            Reliability Policy: Reliable
+            Value: /lookahead_collision_arc
+          Value: true
+        - Alpha: 1
+          Class: rviz_default_plugins/PointStamped
+          Color: 255; 220; 0
+          Enabled: true
+          History Length: 1
+          Name: RPP Lookahead Point
+          Radius: 0.11999999731779099
+          Topic:
+            Depth: 1
+            Durability Policy: Volatile
+            Filter size: 10
+            History Policy: Keep Last
+            Reliability Policy: Reliable
+            Value: /lookahead_point
+          Value: true
+        - Class: rviz_default_plugins/Axes
+          Enabled: true
+          Length: 0.699999988079071
+          Name: Tracking Origin (Rear Axle)
+          Radius: 0.05000000074505806
+          Reference Frame: rear_axle_link
           Value: true
         - Class: rviz_default_plugins/MarkerArray
           Enabled: false
@@ -442,8 +493,8 @@ Visualization Manager:
         - Alpha: 1
           Autocompute Intensity Bounds: true
           Autocompute Value Bounds:
-            Max Value: 3.5258913040161133
-            Min Value: -0.02262115478515625
+            Max Value: 3.5274710655212402
+            Min Value: -0.0213015079498291
             Value: true
           Axis: Z
           Channel Name: intensity
@@ -573,10 +624,6 @@ Visualization Manager:
   Name: root
   Tools:
     - Class: rviz_default_plugins/MoveCamera
-    - Class: rviz_default_plugins/Select
-    - Class: rviz_default_plugins/FocusCamera
-    - Class: rviz_default_plugins/Measure
-      Line color: 128; 128; 0
     - Class: rviz_default_plugins/SetInitialPose
       Covariance x: 0.25
       Covariance y: 0.25
@@ -602,26 +649,26 @@ Visualization Manager:
   Value: true
   Views:
     Current:
-      Class: rviz_default_plugins/Orbit
-      Distance: 75.88788604736328
+      Class: rviz_default_plugins/ThirdPersonFollower
+      Distance: 38.02341079711914
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
         Swap Stereo Eyes: false
         Value: false
       Focal Point:
-        X: 19.816356658935547
-        Y: -1.3430427312850952
-        Z: -11.339926719665527
+        X: 0.964622974395752
+        Y: -0.7960753440856934
+        Z: -4.76837158203125e-07
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.7997970581054688
+      Pitch: 1.1347965002059937
       Target Frame: <Fixed Frame>
-      Value: Orbit (rviz_default_plugins)
-      Yaw: 3.1499712467193604
+      Value: ThirdPersonFollower (rviz_default_plugins)
+      Yaw: 3.119969129562378
     Saved: ~
 Window Geometry:
   Camera RGB:
@@ -633,9 +680,9 @@ Window Geometry:
   Hide Right Dock: false
   Navigation 2:
     collapsed: false
-  QMainWindow State: 000000ff00000000fd0000000200000000000001f700000378fc0200000002fb000000100044006900730070006c006100790073010000006e0000024c0000018200fffffffb0000001400430061006d006500720061002000520047004201000002c6000001200000004a00ffffff000000010000020500000378fc0200000002fb00000018004e0061007600690067006100740069006f006e00200032000000006e0000023a0000023a00fffffffb0000000a00560069006500770073000000006e000003780000013200ffffff0000039d0000037800000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  QMainWindow State: 000000ff00000000fd0000000200000000000001f700000378fc0200000002fb000000100044006900730070006c006100790073010000006e0000024c0000018200fffffffb0000001400430061006d006500720061002000520047004201000002c6000001200000004a00ffffff000000010000020500000378fc0200000002fb00000018004e0061007600690067006100740069006f006e00200032000000006e0000023a0000023a00fffffffb0000000a00560069006500770073000000006e000003780000013200ffffff0000044b0000037800000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
   Views:
     collapsed: false
-  Width: 1440
+  Width: 1614
   X: 2963
   Y: 289
