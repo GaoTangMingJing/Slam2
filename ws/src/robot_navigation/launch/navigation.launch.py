@@ -58,7 +58,7 @@ def configure_controller(params, requested, profile):
             raise ValueError('MPPI reference range is shorter than prediction travel')
         server = params['controller_server']['ros__parameters']
         server['controller_frequency'] = 1.0 / profile['model_dt']
-        for name in ('FollowPath', 'ParkingPath'):
+        for name in ('FollowPath',):
             server[name] = copy.deepcopy(profile)
     return mode
 
@@ -190,9 +190,6 @@ def launch_setup(context):
             remappings.append(('transformed_global_plan', '/received_global_plan'))
         actions.append(Node(package=package, executable=executable, name=executable,
                             parameters=[str(runtime_params)], output='screen', remappings=remappings))
-    actions.append(Node(package='nav2_planner', executable='planner_server',
-                        namespace='parking', name='planner_server', output='screen',
-                        parameters=[str(share / 'config/parking_planner.yaml')]))
     actions.extend([
         LogInfo(msg=f'Navigation rosbag: {session / "rosbag"}',
                 condition=IfCondition(LaunchConfiguration('record'))),
@@ -200,11 +197,11 @@ def launch_setup(context):
         ExecuteProcess(
             cmd=['ros2', 'bag', 'record', '--use-sim-time', '--include-hidden-topics',
                  '-o', str(session / 'rosbag'),
-                 '/clock', '/tf', '/tf_static', '/plan', '/parking/plan', '/received_global_plan',
-                 '/lookahead_collision_arc', '/lookahead_point', '/trajectories', '/parking/reverse_path', '/parking/target_footprint', '/parking/target_pose', '/odom', '/joint_states',
+                 '/clock', '/tf', '/tf_static', '/plan', '/received_global_plan',
+                 '/lookahead_collision_arc', '/lookahead_point', '/trajectories', '/navigation/goal_footprint', '/odom', '/joint_states',
                  '/navigation/cmd_vel_raw', '/navigation/cmd_vel', '/cmd_vel', '/sim/cmd_vel',
                  '/sim/ground_truth', '/navigation/status', '/navigation/ready',
-                 '/global_costmap/costmap', '/parking/global_costmap/costmap', '/local_costmap/costmap',
+                 '/global_costmap/costmap', '/local_costmap/costmap',
                  '/local_costmap/published_footprint', '/camera/obstacles',
                  '/rtabmap/odom_info', '/rtabmap/localization_pose',
                  '/navigate_to_pose/_action/feedback', '/navigate_to_pose/_action/status',
@@ -216,10 +213,6 @@ def launch_setup(context):
              # Servers may initialize before relocalization; the guard alone permits motion.
              parameters=[{'use_sim_time': True, 'autostart': True,
                           'node_names': [name for _, name in servers]}]),
-        Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
-             namespace='parking', name='lifecycle_manager_parking', output='screen',
-             parameters=[{'use_sim_time': True, 'autostart': True,
-                          'node_names': ['planner_server']}]),
         Node(package='robot_navigation', executable='navigation_guard.py', name='navigation_guard',
              output='screen', parameters=[str(runtime_params)]),
         Node(package='rviz2', executable='rviz2', name='navigation_rviz', output='screen',

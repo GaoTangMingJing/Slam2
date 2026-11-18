@@ -167,13 +167,11 @@ def test_planner_and_controller_respect_vehicle_kinematics():
                                           ('TRUE','REEDS_SHEPP')])
 def test_startup_reverse_selection_changes_only_normal_planner(requested, model):
     config = yaml.safe_load((ROOT / 'config/nav2.yaml').read_text())
-    original_parking = yaml.safe_load((ROOT / 'config/parking_planner.yaml').read_text())
     assert LAUNCH.configure_normal_reverse(config, requested) == (model == 'REEDS_SHEPP')
     assert config['planner_server']['ros__parameters']['planner_plugins'] == ['GridBased']
     assert config['planner_server']['ros__parameters']['GridBased']['motion_model_for_search'] == model
     assert config['controller_server']['ros__parameters']['FollowPath']['allow_reversing']
     assert config['navigation_guard']['ros__parameters']['max_reverse_speed'] == 1.5
-    assert original_parking['parking']['planner_server']['ros__parameters']['ParkingPlanner']['motion_model_for_search'] == 'REEDS_SHEPP'
 
 
 def test_startup_reverse_selection_rejects_unknown_value():
@@ -257,8 +255,6 @@ def test_mppi_mode_preserves_global_plan_and_uses_shared_motion_limits():
     assert LAUNCH.configure_controller(config, 'mppi', profile) == 'mppi'
     server = config['controller_server']['ros__parameters']
     assert server['controller_frequency'] == 1/profile['model_dt']
-    assert server['FollowPath'] == server['ParkingPath']
-    assert server['FollowPath'] is not server['ParkingPath']
     assert config['planner_server'] == global_planner
     assert profile['vx_max'] == -profile['vx_min']
     assert profile['visualize'] and profile['CostCritic']['consider_footprint']

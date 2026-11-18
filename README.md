@@ -49,6 +49,8 @@ ros2 run robot_slam check_rgbd.py
 
 ```bash
 source ws/install/setup.bash
+ros2 launch robot_navigation navigation.launch.py allow_reverse:=true
+
 ros2 launch robot_navigation navigation.launch.py allow_reverse:=true record:=true
 
 ros2 launch robot_navigation navigation.launch.py controller:=mppi allow_reverse:=true record:=true
@@ -72,29 +74,23 @@ ros2 launch robot_navigation navigation.launch.py controller:=mppi allow_reverse
 
 关键参数（官方 RPP；修改配置时同步更新）：
 
-| 参数 | 普通导航 | 倒车入库 |
-|---|---:|---:|
-| 期望速度 | 1.5 m/s | 1.5 m/s |
-| 倒车速度上限 | 1.5 m/s | 1.5 m/s |
-| 转弯减速阈值半径 | 6 m | 6 m |
-| 规划最小转弯半径 | 4.5 m | 准备段 4.5 m；末段直线 |
-| 内侧前轮最大转角 | 约 0.8176 rad（46.85°） | 同左 |
-| 底盘转弯半径限制 | 3 m | 3 m |
-| RPP 前视模式 | 速度相关缩放 | 速度相关缩放 |
-| RPP 前视时间 | 1 s | 1 s |
-| RPP 前视距离 | 速度绝对值 × 1 s，限制 2–6 m | 同左 |
-| 路径最近点搜索范围 | 当前方向段内 10 m | 当前方向段内 10 m |
-| RPP 路径输入 | 仅当前前进/倒车段，切段沿用现有到点容差 | 同左 |
-| 终点减速距离 | 2.5 m | 2.5 m |
-| 线加速度上限 / 减速度幅值 | 0.5 / 1.5 m/s² | 0.5 / 1.5 m/s² |
-| 末段最低接近指令速度 | 0.3 m/s | 0.3 m/s |
-| 到点容差（位置 / 朝向） | 0.10 m / 0.15 rad | 0.12 m / 0.06 rad |
-| 控制更新频率 | 10 Hz | 10 Hz |
-| 代价地图分辨率 / 软代价膨胀半径 | 0.1 m / 3.5 m | 0.1 m / 3.5 m |
+| 参数 | 普通导航与车位导航共用值 |
+|---|---:|
+| 期望速度 / 倒车速度上限 | 1.5 / 1.5 m/s |
+| 转弯减速阈值半径 | 6 m |
+| 规划 / 底盘最小转弯半径 | 4.5 / 3 m |
+| 内侧前轮最大转角 | 约 0.8176 rad（46.85°） |
+| RPP 前视时间 / 距离范围 | 1 s / 2–6 m |
+| 路径最近点搜索范围 | 当前方向段内 10 m |
+| 终点减速距离 / 最低接近指令速度 | 2.5 m / 0.3 m/s |
+| 线加速度上限 / 减速度幅值 | 0.5 / 1.5 m/s² |
+| 到点容差（位置 / 朝向） | 0.10 m / 0.15 rad |
+| 控制频率 / 地图分辨率 | 10 Hz / 0.1 m |
+| 软代价膨胀半径 | 3.5 m |
 
 最低接近速度为终点调速参数，仍受曲率、障碍调速及速度平滑限制；实际到点停车效果需仿真验证。
 
-普通导航的规划模型由 `allow_reverse` 选择：默认 Dubins，只前进；`true` 时为 Reeds–Shepp，可倒车。入库准备段始终使用独立的 Reeds–Shepp 规划器。膨胀半径是软代价范围，不代表障碍实体扩大 3.5 m。配置见 [Nav2 参数](ws/src/robot_navigation/config/nav2.yaml) 和 [入库规划参数](ws/src/robot_navigation/config/parking_planner.yaml)。
+普通导航的规划模型由 `allow_reverse` 选择：默认 Dubins，只前进；`true` 时为 Reeds–Shepp，可倒车。车位目标使用同一个规划器。膨胀半径是软代价范围，不代表障碍实体扩大 3.5 m。配置见 [Nav2 参数](ws/src/robot_navigation/config/nav2.yaml)。
 蓝线是 RPP 参考路径，绿线为预测弧，黄点为前视点；弯道及终点附近会减速。
 红色全局路径保持完整；RPP 每次仅接收当前方向段，到换向点满足现有位置和朝向容差后开放下一段。不增加停稳检查，不修改现有重规划和行为树恢复策略。蓝线为当前段参考路径。
 地图副本和导航用二维地图保存在 `navigation_runs/`。
@@ -103,21 +99,16 @@ ros2 launch robot_navigation navigation.launch.py controller:=mppi allow_reverse
 
 实现与实测记录见 [docs/mapping.md](docs/mapping.md)。
 
-## 5. 按编号倒车入库
+## 5. 导航到编号车位
 
-导航显示 READY 后，另一个已初始化环境的终端运行：
+用 `controller:=rpp allow_reverse:=true` 启动导航并等待 READY，另一个已初始化环境的终端执行：
 
 ```bash
-source ws/install/setup.bash
 ros2 run robot_navigation park.py --bay 1
 ```
 
-RViz 橙色方框表示预计停车后的车身位置；准备位已前移 1 m，停车点再向库内加深 0.8 m，最后倒车距离为 5.5 m。
-`--bay` 可选 1–8；`--list` 查看全部车位，`--bay 1 --dry-run` 只查看目标。
-程序先按普通导航速度到车位前方并调整姿态（期望 1.5 m/s），再停车倒入（期望 1.5 m/s）；Ctrl+C 取消。
-规划器自动切换：普通 Nav2 Goal 按启动选项规划，`park.py` 使用独立的倒车规划器；开始入库时会先取消未完成的普通目标。
-前视相机无法观测新出现在车后的障碍，运行前确认车后和车位为空。
-车位坐标按默认出生点建图设置；换地图原点时需要校准。见 [倒车入库说明](docs/parking.md)。
+`--bay` 可选 1–8；`--list` 查看目标，`--bay 1 --dry-run` 只打印位姿。该命令等同于把普通 Nav2 Goal 设置为车位内的目标位置和车头朝向，全程共用导航规划器、RPP、速度和到点容差。没有单独准备位、倒车路径、专用停车判定或停车控制器；是否倒车及换向位置由普通规划器决定，不保证最后一段一定倒车。
+橙色方框表示目标车身位置。车位坐标按默认地图原点设置，换原点时需校准，详见 [车位目标说明](docs/parking.md)。
 
 ## 6. 待解决
 1.容差角度增大

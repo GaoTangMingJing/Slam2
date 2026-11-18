@@ -11,6 +11,7 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from geometry_msgs.msg import PolygonStamped, Point32
 from std_msgs.msg import Bool
 
 
@@ -22,13 +23,13 @@ def wait(node, predicate, timeout):
         rclpy.spin_once(node, timeout_sec=0.1)
 
 
-def main():
+def main(argv=None, preview=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--x', type=float, required=True)
     parser.add_argument('--y', type=float, required=True)
     parser.add_argument('--yaw', type=float, default=0.0)
     parser.add_argument('--timeout', type=float, default=300, help='Maximum wall seconds for navigation')
-    args, ros_args = parser.parse_known_args()
+    args, ros_args = parser.parse_known_args(argv)
     if not all(math.isfinite(v) for v in (args.x, args.y, args.yaw, args.timeout)) or args.timeout <= 0:
         parser.error('Goal coordinates must be finite and timeout must be positive')
     rclpy.init(args=ros_args)
@@ -46,6 +47,15 @@ def main():
         goal.pose.pose.position.x, goal.pose.pose.position.y = args.x, args.y
         goal.pose.pose.orientation.z = math.sin(args.yaw/2)
         goal.pose.pose.orientation.w = math.cos(args.yaw/2)
+        if preview:
+            from parking_geometry import footprint_corners
+            publisher = node.create_publisher(PolygonStamped, '/navigation/goal_footprint',
+                QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+            rectangle = PolygonStamped()
+            rectangle.header = goal.pose.header
+            rectangle.polygon.points = [Point32(x=x, y=y, z=0.08)
+                for x,y in footprint_corners((args.x,args.y,args.yaw))]
+            publisher.publish(rectangle)
         sent = client.send_goal_async(goal)
         wait(node, sent.done, 10)
         handle = sent.result()

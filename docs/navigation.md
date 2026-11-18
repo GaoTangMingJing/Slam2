@@ -74,7 +74,7 @@ RPP cost_scaling_dist 同步改为 3.5 m，inflation_cost_scaling_factor 同步�
 
 ## 倒车入库
 
-新增独立的 Reeds–Shepp + RPP 入库配置；普通导航是否允许倒车由启动选项决定。
+车位编号只转换为普通导航目标；是否允许倒车由 allow_reverse 启动选项决定。
 运行 `ros2 run robot_navigation park.py --bay 1` 可选择 1–8 号车位。
 负线速度在速度平滑器与定位门控中限为 -1.5 m/s。详见 [倒车入库说明](parking.md)。
 
@@ -107,7 +107,7 @@ RPP cost_scaling_dist 同步改为 3.5 m，inflation_cost_scaling_factor 同步�
 
 ## RPP 当前方向段筛选
 
-默认 FollowPath/ParkingPath 的插件入口为 robot_navigation::DirectionRPP，它只管理交给官方 RPP 的路径，不计算速度或碰撞。整条全局路径仍由原 planner_server 发布；路径回折点分隔相邻方向段，重复坐标点先去除，换向点为两段共享端点。RPP 只看到当前段，10 m 最近点搜索不会跨入下一方向段。
+默认 FollowPath 的插件入口为 robot_navigation::DirectionRPP，它只管理交给官方 RPP 的路径，不计算速度或碰撞。整条全局路径仍由原 planner_server 发布；路径回折点分隔相邻方向段，重复坐标点先去除，换向点为两段共享端点。RPP 只看到当前段，10 m 最近点搜索不会跨入下一方向段。
 
 每次计算时，将当前后轴位姿变换到路径坐标系，并读取当前 goal_checker 的位置和朝向容差；两者均满足当前段端点时才把下一段交给 RPP。同一条路径内段索引只递增。未新增独立到点阈值、停稳检查、速度配置或导航动作。新规划仍由既有 setPlan 流程替换路径并重新筛选，未改变重规划策略；可选 MPPI 配置不使用本筛选层。
 
@@ -118,3 +118,7 @@ RPP cost_scaling_dist 同步改为 3.5 m，inflation_cost_scaling_factor 同步�
 最新普通与入库最小前视距离统一为 0.5 m；前视时间 1 s、最大距离 6 m，速度相关缩放保持开启。
 
 最新普通与入库 RPP 最小前视距离恢复为 2 m，前视时间仍为 1 s、最大距离仍为 6 m。
+
+## 车位目标使用普通导航
+
+park.py 现只把车位编号转换为目标位姿，调用普通 navigate_to 客户端；无独立入库规划器、ParkingPath、专用目标检查、准备位、曲线生成和停稳复核。全程共用正常导航配置，allow_reverse:=true 允许规划倒车，但不强制最终行驶方向。
