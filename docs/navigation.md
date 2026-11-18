@@ -25,7 +25,7 @@ ros2 launch robot_navigation navigation.launch.py allow_reverse:=true
 - 定位：RTAB-Map 纯 RGB-D 里程计与地图匹配；导航使用数据库副本，源地图保留。
 - 地图：从保存的关键帧生成 0.1 m 二维栅格；深度相机实时点云进入障碍层。
 - 全局规划：官方 `nav2_smac_planner/SmacPlannerHybrid`，Hybrid-A*；普通导航默认 Dubins 前进模型，`allow_reverse:=true` 改为 Reeds–Shepp，最小半径均为 4.5 m；启用规划器自身的路径平滑。
-- 路径跟踪：官方 `nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController`，以后轴中心为控制参考。固定前视距离 2 m。
+- 路径跟踪：官方 `nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController`，以后轴中心为控制参考。速度相关前视，距离为速度绝对值 × 1 s，限制 2–6 m。
 - 最近点搜索：普通导航和入库 RPP 沿尚未裁剪的路径向前搜索最多 10 m，选择最近路径点。
 - 速度：巡航期望 1.5 m/s；曲率、障碍代价和终点剩余距离都会调节速度。终点减速距离 2.5 m，末段最低接近指令速度 0.3 m/s；其他调速下限仍为 0.5 m/s。
 - 碰撞：由官方 RPP 按当前速度、角速度和完整车身轮廓预测，最长 3 s，并以当前前视点限制预测范围。
@@ -91,7 +91,7 @@ RPP cost_scaling_dist 同步改为 3.5 m，inflation_cost_scaling_factor 同步�
 
 前进、倒车共用线加速上限 0.5 m/s² 和减速幅值 1.5 m/s²；普通与入库终点减速距离统一为 2.5 m。
 
-普通与入库 RPP 的转弯减速阈值半径统一为 4.5 m（regulated_linear_scaling_min_radius）；跟踪半径不小于 4.5 m 时不因曲率降低目标速度，障碍和终点调速仍有效。
+普通与入库 RPP 的转弯减速阈值半径统一为 6 m（regulated_linear_scaling_min_radius）；跟踪半径不小于 6 m 时不因曲率降低目标速度，障碍和终点调速仍有效。
 
 当前两组 RPP 均关闭速度相关前视，lookahead_dist=2 m；lookahead_time=2 s 仅作为未启用的备用参数，实际不参与计算。换向点和路径末端可能缩短实际前视距离。
 
@@ -112,3 +112,9 @@ RPP cost_scaling_dist 同步改为 3.5 m，inflation_cost_scaling_factor 同步�
 每次计算时，将当前后轴位姿变换到路径坐标系，并读取当前 goal_checker 的位置和朝向容差；两者均满足当前段端点时才把下一段交给 RPP。同一条路径内段索引只递增。未新增独立到点阈值、停稳检查、速度配置或导航动作。新规划仍由既有 setPlan 流程替换路径并重新筛选，未改变重规划策略；可选 MPPI 配置不使用本筛选层。
 
 这只阻止同一路径内最近点搜索提前跨方向段，不保证车在换向点停稳，也不解决重规划改变换向点或执行器滞后。需重启导航验证。
+
+最新前视设置：普通与入库的 min_lookahead_dist 均为 0，保留速度缩放和 1 s 前视时间，上限均为 6 m。低速时前视距离可接近零；此前固定距离和正值下限记录仅为历史。
+
+最新普通与入库最小前视距离统一为 0.5 m；前视时间 1 s、最大距离 6 m，速度相关缩放保持开启。
+
+最新普通与入库 RPP 最小前视距离恢复为 2 m，前视时间仍为 1 s、最大距离仍为 6 m。
