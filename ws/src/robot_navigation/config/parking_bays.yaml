@@ -1,0 +1,9 @@
+# Known garage geometry. world_in_map is the WORLD origin pose in the SLAM map.
+# Default mapping starts at world (-8, 0, 0), which becomes map (0, 0, 0).
+world_in_map: [8.0, 0.0, 0.0]
+columns_world_x: [2.8, 7.6, 12.4, 17.2]
+# Move the staged rear axle 1 m farther forward, into the central aisle.
+staging_rear_y: 0.5
+# Park 0.8 m deeper; padded rear body edge stays 0.6 m inside the back line.
+parked_rear_y: 6.0
+path_step: 0.1

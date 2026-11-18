@@ -1,4 +1,5 @@
-"""Load an RGB-D map snapshot and start forward Ackermann navigation."""
+"""Load an RGB-D map snapshot and start Ackermann navigation."""
+import copy
 from datetime import datetime
 from pathlib import Path
 import sqlite3
@@ -32,6 +33,50 @@ def choose_database(requested):
     raise FileNotFoundError('No mapped database found in ./maps; provide database_path:=/path/map.db')
 
 
+def configure_normal_reverse(params, requested):
+    value = requested.strip().lower()
+    if value not in ('true', 'false'):
+        raise ValueError('allow_reverse must be true or false')
+    enabled = value == 'true'
+    params['planner_server']['ros__parameters']['GridBased']['motion_model_for_search'] = (
+        'REEDS_SHEPP' if enabled else 'DUBIN')
+    return enabled
+
+
+def configure_controller(params, requested, profile):
+    mode = requested.strip().lower()
+    if mode not in ('rpp', 'mppi'):
+        raise ValueError('controller must be rpp or mppi')
+    if mode == 'mppi':
+        guard = params['navigation_guard']['ros__parameters']
+        smoother = params['velocity_smoother']['ros__parameters']
+        if profile['AckermannConstraints']['min_turning_r'] < guard['minimum_turning_radius']:
+            raise ValueError('MPPI turning radius is below chassis limit')
+        if profile['vx_max'] > min(guard['max_speed'], smoother['max_velocity'][0]) or abs(profile['vx_min']) > min(guard['max_reverse_speed'], abs(smoother['min_velocity'][0])):
+            raise ValueError('MPPI speeds exceed downstream limits')
+        if profile['prune_distance'] < profile['time_steps'] * profile['model_dt'] * max(profile['vx_max'], abs(profile['vx_min'])):
+            raise ValueError('MPPI reference range is shorter than prediction travel')
+        server = params['controller_server']['ros__parameters']
+        server['controller_frequency'] = 1.0 / profile['model_dt']
+        for name in ('FollowPath', 'ParkingPath'):
+            server[name] = copy.deepcopy(profile)
+    return mode
+
+
+def configure_displays(config, controller):
+    for group in config['Visualization Manager']['Displays']:
+        for display in group.get('Displays', []):
+            name = display.get('Name', '')
+            topic = display.get('Topic', {}).get('Value', '')
+            if topic == '/received_global_plan':
+                display['Name'] = 'MPPI Reference Path' if controller == 'mppi' else 'RPP Reference Path'
+            if topic in ('/lookahead_collision_arc', '/lookahead_point'):
+                display.update(Enabled=controller == 'rpp', Value=controller == 'rpp')
+            if name == 'MPPI Optimized Trajectory':
+                display.update(Enabled=controller == 'mppi', Value=controller == 'mppi')
+    return config
+
+
 def launch_setup(context):
     share = Path(get_package_share_directory('robot_navigation'))
     slam = Path(get_package_share_directory('robot_slam'))
@@ -52,6 +97,10 @@ def launch_setup(context):
     if not map_yaml.is_file():
         raise RuntimeError(f'No occupancy map exported; inspect {session / "export.log"}')
     params = yaml.safe_load((share / 'config/nav2.yaml').read_text())
+    allow_reverse = configure_normal_reverse(
+        params, LaunchConfiguration('allow_reverse').perform(context))
+    controller = configure_controller(params, LaunchConfiguration('controller').perform(context),
+        yaml.safe_load((share / 'config/mppi.yaml').read_text()))
     default_params = yaml.safe_load((bringup / 'params/nav2_params.yaml').read_text())
     # Use the BT libraries that ship with this installed Humble version.
     params['bt_navigator']['ros__parameters']['plugin_lib_names'] = (
@@ -60,12 +109,20 @@ def launch_setup(context):
         'default_nav_to_pose_bt_xml': str(share / 'config/navigate_to_pose.xml'),
         'default_nav_through_poses_bt_xml': str(share / 'config/navigate_through_poses.xml'),
     })
+    rviz_path = Path(LaunchConfiguration('rviz_config').perform(context))
+    if rviz_path.resolve() == (share / 'config/navigation.rviz').resolve():
+        display_config = configure_displays(yaml.safe_load(rviz_path.read_text()), controller)
+        rviz_path = session / 'navigation.rviz'
+        rviz_path.write_text(yaml.safe_dump(display_config, sort_keys=False))
     runtime_params = session / 'nav2.yaml'
     runtime_params.write_text(yaml.safe_dump(params))
     mapping_config = str(slam / 'config/mapping.yaml')
     actions = [
+        LogInfo(msg=f'Navigation controller: official {controller}'),
         LogInfo(msg=f'Navigation source map: {source}'),
         LogInfo(msg=f'Navigation session: {session}; original map is preserved'),
+        LogInfo(msg=('Ordinary Nav2 goals: reverse enabled (Reeds-Shepp, max 1.5 m/s)' if
+                     allow_reverse else 'Ordinary Nav2 goals: forward only (Dubins)')),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(Path(get_package_share_directory('robot_sim')) /
                                               'launch/sim.launch.py')),
@@ -129,8 +186,13 @@ def launch_setup(context):
         elif executable == 'velocity_smoother':
             remappings = [('cmd_vel', '/navigation/cmd_vel_raw'),
                           ('cmd_vel_smoothed', '/navigation/cmd_vel')]
+        if executable == 'controller_server' and controller == 'mppi':
+            remappings.append(('transformed_global_plan', '/received_global_plan'))
         actions.append(Node(package=package, executable=executable, name=executable,
                             parameters=[str(runtime_params)], output='screen', remappings=remappings))
+    actions.append(Node(package='nav2_planner', executable='planner_server',
+                        namespace='parking', name='planner_server', output='screen',
+                        parameters=[str(share / 'config/parking_planner.yaml')]))
     actions.extend([
         LogInfo(msg=f'Navigation rosbag: {session / "rosbag"}',
                 condition=IfCondition(LaunchConfiguration('record'))),
@@ -138,14 +200,15 @@ def launch_setup(context):
         ExecuteProcess(
             cmd=['ros2', 'bag', 'record', '--use-sim-time', '--include-hidden-topics',
                  '-o', str(session / 'rosbag'),
-                 '/clock', '/tf', '/tf_static', '/plan', '/received_global_plan',
-                 '/lookahead_collision_arc', '/lookahead_point', '/odom', '/joint_states',
+                 '/clock', '/tf', '/tf_static', '/plan', '/parking/plan', '/received_global_plan',
+                 '/lookahead_collision_arc', '/lookahead_point', '/trajectories', '/parking/reverse_path', '/parking/target_footprint', '/parking/target_pose', '/odom', '/joint_states',
                  '/navigation/cmd_vel_raw', '/navigation/cmd_vel', '/cmd_vel', '/sim/cmd_vel',
                  '/sim/ground_truth', '/navigation/status', '/navigation/ready',
-                 '/global_costmap/costmap', '/local_costmap/costmap',
+                 '/global_costmap/costmap', '/parking/global_costmap/costmap', '/local_costmap/costmap',
                  '/local_costmap/published_footprint', '/camera/obstacles',
                  '/rtabmap/odom_info', '/rtabmap/localization_pose',
-                 '/navigate_to_pose/_action/feedback', '/navigate_to_pose/_action/status'],
+                 '/navigate_to_pose/_action/feedback', '/navigate_to_pose/_action/status',
+                 '/follow_path/_action/feedback', '/follow_path/_action/status'],
             condition=IfCondition(LaunchConfiguration('record')), output='log',
             sigterm_timeout='30'),
         Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
@@ -153,11 +216,15 @@ def launch_setup(context):
              # Servers may initialize before relocalization; the guard alone permits motion.
              parameters=[{'use_sim_time': True, 'autostart': True,
                           'node_names': [name for _, name in servers]}]),
+        Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
+             namespace='parking', name='lifecycle_manager_parking', output='screen',
+             parameters=[{'use_sim_time': True, 'autostart': True,
+                          'node_names': ['planner_server']}]),
         Node(package='robot_navigation', executable='navigation_guard.py', name='navigation_guard',
              output='screen', parameters=[str(runtime_params)]),
         Node(package='rviz2', executable='rviz2', name='navigation_rviz', output='screen',
              parameters=[{'use_sim_time': True}],
-             arguments=['-d', LaunchConfiguration('rviz_config')],
+             arguments=['-d', str(rviz_path)],
              condition=IfCondition(LaunchConfiguration('rviz'))),
     ])
     return actions
@@ -172,6 +239,10 @@ def generate_launch_description():
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('record', default_value='false',
                               description='Record paths, commands, steering and diagnostic poses with rosbag2.'),
+        DeclareLaunchArgument('controller', default_value='rpp',
+                              description='Official controller: rpp or mppi (Ackermann).'),
+        DeclareLaunchArgument('allow_reverse', default_value='false',
+                              description='Permit reverse segments in ordinary Nav2 Goal paths (true/false).'),
         DeclareLaunchArgument('rtabmap_log_level', default_value='error',
                               description='RTAB-Map/RGB-D log level; use info for per-frame diagnostics.'),
         DeclareLaunchArgument('rtabmap_core_log_level', default_value='--uerror',

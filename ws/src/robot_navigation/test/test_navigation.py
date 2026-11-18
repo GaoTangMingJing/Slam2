@@ -28,7 +28,7 @@ LAUNCH = module('navigation_launch_under_test', ROOT / 'launch/navigation.launch
 
 def guard(monkeypatch):
     node = GUARD.NavigationGuard.__new__(GUARD.NavigationGuard)
-    node.radius, node.max_speed = 4.1, 1.5
+    node.radius, node.max_speed, node.max_reverse_speed = 4.1, 1.5, 1.5
     node.localized, node.active, node.lost = True, True, False
     node.matches = 0
     node.last_odom = node.last_cloud = node.last_command = 100.0
@@ -64,19 +64,19 @@ def test_motion_is_stopped_when_input_is_unusable(monkeypatch, state):
     assert output.linear.x == 0 and output.angular.z == 0
 
 
-@pytest.mark.parametrize('speed', [0.0, 0.45, 1.5, 2.0, -0.3])
+@pytest.mark.parametrize('speed', [0.0, 0.45, 1.5, 2.0, -0.3, -2.0])
 @pytest.mark.parametrize('yaw_rate', [-1.0, 0.0, 1.0])
-def test_commands_respect_forward_motion_and_turning_radius(monkeypatch, speed, yaw_rate):
+def test_commands_respect_signed_speed_and_turning_radius(monkeypatch, speed, yaw_rate):
     node = guard(monkeypatch)
     node.command.linear.x, node.command.angular.z = speed, yaw_rate
     node.tick()
     output = node.publisher.publish.call_args.args[0]
-    assert output.linear.x == pytest.approx(max(0.0, min(1.5, speed)))
-    assert abs(output.angular.z) <= output.linear.x / node.radius
-    if speed <= 0:
+    assert output.linear.x == pytest.approx(max(-1.5, min(1.5, speed)))
+    assert abs(output.angular.z) <= abs(output.linear.x) / node.radius
+    if speed == 0:
         assert output.angular.z == 0
     elif yaw_rate:
-        assert output.angular.z == pytest.approx(math.copysign(output.linear.x / node.radius, yaw_rate))
+        assert output.angular.z == pytest.approx(math.copysign(abs(output.linear.x) / node.radius, yaw_rate))
     else:
         assert output.angular.z == 0
 
@@ -148,17 +148,38 @@ def test_planner_and_controller_respect_vehicle_kinematics():
     config = yaml.safe_load((ROOT / 'config/nav2.yaml').read_text())
     planner = config['planner_server']['ros__parameters']['GridBased']
     controller = config['controller_server']['ros__parameters']['FollowPath']
-    assert planner['minimum_turning_radius'] >= 1.6/math.tan(0.55) + 1.5
+    assert planner['minimum_turning_radius'] >= 3.0
     assert planner['motion_model_for_search'] == 'DUBIN'
-    assert controller['plugin'] == 'nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController'
-    assert not controller['use_rotate_to_heading'] and not controller['allow_reversing']
-    physical_radius = 1.6/math.tan(0.55) + 1.5
+    assert controller['plugin'] == 'robot_navigation::DirectionRPP'
+    assert not controller['use_rotate_to_heading']
+    assert controller['allow_reversing']
+    assert controller['max_robot_pose_search_dist'] == pytest.approx(10.0)
+    physical_radius = 3.0
     guard = config['navigation_guard']['ros__parameters']
     assert guard['minimum_turning_radius'] == pytest.approx(physical_radius)
     assert guard['minimum_turning_radius'] < planner['minimum_turning_radius']
     smoother = config['velocity_smoother']['ros__parameters']
     assert smoother['max_velocity'][2] >= controller['desired_linear_vel'] / physical_radius
     assert not config['controller_server']['ros__parameters']['goal_checker']['stateful']
+
+
+@pytest.mark.parametrize('requested,model', [('false','DUBIN'), ('true','REEDS_SHEPP'),
+                                          ('TRUE','REEDS_SHEPP')])
+def test_startup_reverse_selection_changes_only_normal_planner(requested, model):
+    config = yaml.safe_load((ROOT / 'config/nav2.yaml').read_text())
+    original_parking = yaml.safe_load((ROOT / 'config/parking_planner.yaml').read_text())
+    assert LAUNCH.configure_normal_reverse(config, requested) == (model == 'REEDS_SHEPP')
+    assert config['planner_server']['ros__parameters']['planner_plugins'] == ['GridBased']
+    assert config['planner_server']['ros__parameters']['GridBased']['motion_model_for_search'] == model
+    assert config['controller_server']['ros__parameters']['FollowPath']['allow_reversing']
+    assert config['navigation_guard']['ros__parameters']['max_reverse_speed'] == 1.5
+    assert original_parking['parking']['planner_server']['ros__parameters']['ParkingPlanner']['motion_model_for_search'] == 'REEDS_SHEPP'
+
+
+def test_startup_reverse_selection_rejects_unknown_value():
+    config = yaml.safe_load((ROOT / 'config/nav2.yaml').read_text())
+    with pytest.raises(ValueError, match='allow_reverse'):
+        LAUNCH.configure_normal_reverse(config, 'sometimes')
 
 
 def test_goal_approach_allows_time_for_speed_smoothing():
@@ -174,6 +195,8 @@ def test_goal_approach_allows_time_for_speed_smoothing():
     assert controller['approach_velocity_scaling_dist'] >= speed**2 / deceleration + speed * latency
     # Residual creep must be stoppable inside the positional goal tolerance.
     creep = controller['min_approach_linear_velocity']
+    # The pre-approach regulation must not bypass the requested moving-speed floor.
+    assert controller['regulated_linear_scaling_min_speed'] >= creep
     assert creep**2 / (2 * deceleration) + creep * latency < server['goal_checker']['xy_goal_tolerance']
 
 
@@ -224,3 +247,42 @@ def test_duplicate_startup_failure_does_not_disable_guard(monkeypatch):
     node.tick()
     assert node.active and node.startup_handled
     assert node.publisher.publish.call_args.args[0].linear.x > 0
+
+
+def test_mppi_mode_preserves_global_plan_and_uses_shared_motion_limits():
+    import copy
+    config = yaml.safe_load((ROOT/'config/nav2.yaml').read_text())
+    profile = yaml.safe_load((ROOT/'config/mppi.yaml').read_text())
+    global_planner = copy.deepcopy(config['planner_server'])
+    assert LAUNCH.configure_controller(config, 'mppi', profile) == 'mppi'
+    server = config['controller_server']['ros__parameters']
+    assert server['controller_frequency'] == 1/profile['model_dt']
+    assert server['FollowPath'] == server['ParkingPath']
+    assert server['FollowPath'] is not server['ParkingPath']
+    assert config['planner_server'] == global_planner
+    assert profile['vx_max'] == -profile['vx_min']
+    assert profile['visualize'] and profile['CostCritic']['consider_footprint']
+    assert profile['PathAngleCritic']['forward_preference'] is False
+    for change, error in [('radius','radius'),('speed','speeds'),('range','range')]:
+        invalid = copy.deepcopy(profile)
+        if change == 'radius': invalid['AckermannConstraints']['min_turning_r'] = .2
+        if change == 'speed': invalid['vx_max'] = 2.0
+        if change == 'range': invalid['prune_distance'] = 1.0
+        with pytest.raises(ValueError, match=error):
+            LAUNCH.configure_controller(copy.deepcopy(config), 'mppi', invalid)
+    with pytest.raises(ValueError):
+        LAUNCH.configure_controller(config, 'unknown', profile)
+
+
+@pytest.mark.parametrize('controller', ['rpp','mppi'])
+def test_rviz_routes_for_selected_controller(controller):
+    config = LAUNCH.configure_displays(yaml.safe_load((ROOT/'config/navigation.rviz').read_text()), controller)
+    displays = [d for group in config['Visualization Manager']['Displays'] for d in group.get('Displays', [])]
+    reference = next(d for d in displays if d.get('Topic',{}).get('Value') == '/received_global_plan')
+    assert reference['Enabled'] and reference['Name'].startswith(controller.upper())
+    optimized = next(d for d in displays if d.get('Name') == 'MPPI Optimized Trajectory')
+    assert optimized['Enabled'] == (controller == 'mppi')
+    assert optimized['Namespaces'] == {'Optimal Trajectory': True, 'Candidate Trajectories': False}
+    for topic in ('/lookahead_collision_arc','/lookahead_point'):
+        display = next(d for d in displays if d.get('Topic',{}).get('Value') == topic)
+        assert display['Enabled'] == (controller == 'rpp')

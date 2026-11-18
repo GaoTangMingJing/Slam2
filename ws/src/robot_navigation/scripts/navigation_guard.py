@@ -18,9 +18,10 @@ from std_srvs.srv import Trigger
 class NavigationGuard(Node):
     def __init__(self):
         super().__init__('navigation_guard')
-        self.radius = float(self.declare_parameter('minimum_turning_radius', 1.6 / math.tan(0.55) + 1.5).value)
+        self.radius = float(self.declare_parameter('minimum_turning_radius', 3.0).value)
         self.max_speed = float(self.declare_parameter('max_speed', 1.5).value)
-        if self.radius <= 0 or self.max_speed <= 0:
+        self.max_reverse_speed = float(self.declare_parameter('max_reverse_speed', 1.5).value)
+        if self.radius <= 0 or self.max_speed <= 0 or self.max_reverse_speed <= 0:
             raise ValueError('Turning radius and maximum speed must be positive')
         self.localized = False
         self.matches = 0
@@ -134,8 +135,8 @@ class NavigationGuard(Node):
             self.last_status = ready
         output = Twist()
         if ready and now-self.last_command < 0.5:
-            output.linear.x = max(0.0, min(self.max_speed, self.command.linear.x))
-            limit = output.linear.x / self.radius
+            output.linear.x = max(-self.max_reverse_speed, min(self.max_speed, self.command.linear.x))
+            limit = abs(output.linear.x) / self.radius
             output.angular.z = max(-limit, min(limit, self.command.angular.z))
         self.publisher.publish(output)
 

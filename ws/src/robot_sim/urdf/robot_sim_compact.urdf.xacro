@@ -15,7 +15,7 @@
   <xacro:property name="wheelbase" value="1.6"/>
   <!-- Set tyres 0.15 m inside each side of the 3.6 m body. -->
   <xacro:property name="track_width" value="3.0"/>
-  <xacro:property name="steering_limit" value="0.55"/>
+  <xacro:property name="steering_limit" value="0.817645045832702"/>
   <xacro:property name="body_mass" value="2000.0"/>
   <xacro:property name="steering_mass" value="40.0"/>
   <xacro:property name="camera_mass" value="0.4"/>

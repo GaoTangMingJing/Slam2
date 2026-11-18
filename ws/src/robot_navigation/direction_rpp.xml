@@ -1,0 +1,5 @@
+<library path="direction_rpp">
+  <class type="robot_navigation::DirectionRPP" base_class_type="nav2_core::Controller">
+    <description>Filters mixed paths into current-direction segments for official RPP.</description>
+  </class>
+</library>

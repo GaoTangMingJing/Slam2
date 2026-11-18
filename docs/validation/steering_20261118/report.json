@@ -1,0 +1,217 @@
+{
+  "run": "nav_20261118_195153_832825",
+  "duration": 83.25,
+  "plans": [
+    {
+      "time": 23.01,
+      "end": [
+        -2.006,
+        -20.927,
+        -2.269
+      ]
+    },
+    {
+      "time": 49.97,
+      "end": [
+        -6.606,
+        -16.227,
+        -2.356
+      ]
+    }
+  ],
+  "statuses": [
+    [
+      22.98,
+      [
+        2
+      ]
+    ],
+    [
+      44.65,
+      [
+        4
+      ]
+    ],
+    [
+      49.95,
+      [
+        4,
+        2
+      ]
+    ],
+    [
+      83.27,
+      [
+        4,
+        6
+      ]
+    ]
+  ],
+  "wheel_error_deg": {
+    "mean": [
+      11.09,
+      13.06
+    ],
+    "p95": [
+      38.53,
+      38.97
+    ]
+  },
+  "lag_fit": [
+    {
+      "lag_s": 0.45,
+      "rmse_deg": 11.77
+    },
+    {
+      "lag_s": 0.55,
+      "rmse_deg": 12.36
+    }
+  ],
+  "sign_switch_count": 0,
+  "last_goal": {
+    "closest": [
+      73.169,
+      0.003,
+      0.249
+    ],
+    "last": [
+      83.265,
+      0.057,
+      0.223
+    ],
+    "within_xy_count": 894,
+    "within_both_count": 0,
+    "yaw_range_at_xy": [
+      0.212,
+      0.254
+    ]
+  },
+  "target_jumps": [
+    [
+      23.745,
+      -0.3,
+      -17.5,
+      -37.6,
+      -5.2,
+      -8.1
+    ],
+    [
+      23.969,
+      -0.3,
+      -17.5,
+      -37.6,
+      -7.8,
+      -14.7
+    ],
+    [
+      24.033,
+      -0.3,
+      -19.6,
+      -46.8,
+      -8.4,
+      -16.3
+    ],
+    [
+      54.669,
+      0.3,
+      20.9,
+      12.5,
+      28.6,
+      13.3
+    ],
+    [
+      54.785,
+      0.3,
+      38.5,
+      17.7,
+      28.0,
+      13.3
+    ],
+    [
+      54.961,
+      0.3,
+      46.8,
+      19.6,
+      29.3,
+      13.9
+    ],
+    [
+      55.009,
+      0.3,
+      27.6,
+      14.8,
+      30.1,
+      14.2
+    ],
+    [
+      55.121,
+      0.3,
+      26.5,
+      14.4,
+      30.4,
+      14.4
+    ],
+    [
+      55.185,
+      0.3,
+      37.4,
+      17.4,
+      30.3,
+      14.5
+    ],
+    [
+      55.409,
+      0.3,
+      41.5,
+      18.4,
+      31.7,
+      15.0
+    ],
+    [
+      55.534,
+      0.3,
+      37.5,
+      17.5,
+      33.0,
+      15.5
+    ],
+    [
+      55.585,
+      0.3,
+      16.6,
+      10.8,
+      33.3,
+      15.6
+    ]
+  ],
+  "phase_analysis": {
+    "first_goal_23_to_44_65": {
+      "mean_absolute_steering_error_deg": [
+        3.1,
+        6.8
+      ],
+      "estimated_gain_per_s": [
+        0.98,
+        0.98
+      ]
+    },
+    "second_goal_tail_70_to_83_27": {
+      "mean_absolute_steering_error_deg": [
+        16.5,
+        15.8
+      ],
+      "raw_direction_changes": 14,
+      "estimated_gain_per_s": [
+        0.96,
+        0.96
+      ]
+    }
+  },
+  "notes": [
+    "Wheel targets reconstructed from final /sim/cmd_vel using axle length 1.6 m and kingpin width 3 m; not directly published setpoints.",
+    "Near-zero speeds excluded from error/gain aggregates.",
+    "Gain estimated on slowly varying target samples, |steering error| > 0.05 rad, excluding near-limit joint positions.",
+    "Latest run contains two navigation goals; the earlier 194459 run is not used in this report.",
+    "Aggregate lag_fit is a coarse signal fit, not a pure transport-delay measurement."
+  ]
+}
