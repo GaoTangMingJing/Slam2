@@ -65,10 +65,6 @@ ros2 launch robot_navigation navigation.launch.py controller:=mppi allow_reverse
 查看视角时切回 **Move Camera**：左键拖动旋转，中键平移，滚轮缩放。
 导航默认采用 Nav2 官方 **Smac Hybrid-A* + RPP**，以后轴中心跟踪路径；RPP 外层仅筛选当前方向段。试用 Ackermann MPPI：
 
-```bash
-ros2 launch robot_navigation navigation.launch.py controller:=mppi allow_reverse:=true record:=true
-```
-
 默认 `controller:=rpp`；切换控制器需要重启导航。MPPI 模式下，红线为全局路径、蓝线为参考路径、青绿色标记为优化后的预测轨迹，RPP 黄点和预测弧关闭。
 
 
@@ -82,9 +78,10 @@ ros2 launch robot_navigation navigation.launch.py controller:=mppi allow_reverse
 | 内侧前轮最大转角 | 约 0.8176 rad（46.85°） |
 | RPP 前视时间 / 距离范围 | 1 s / 2–6 m |
 | 路径最近点搜索范围 | 当前方向段内 10 m |
+| RPP 碰撞预测时间上限 | 1 s（同时受前视点距离限制） |
 | 终点减速距离 / 最低接近指令速度 | 2.5 m / 0.3 m/s |
 | 线加速度上限 / 减速度幅值 | 0.5 / 1.5 m/s² |
-| 到点容差（位置 / 朝向） | 0.10 m / 0.15 rad |
+| 到点容差（位置 / 朝向） | 0.10 m / 15°（约 0.2618 rad） |
 | 控制频率 / 地图分辨率 | 10 Hz / 0.1 m |
 | 软代价膨胀半径 | 3.5 m |
 
@@ -104,6 +101,7 @@ ros2 launch robot_navigation navigation.launch.py controller:=mppi allow_reverse
 用 `controller:=rpp allow_reverse:=true` 启动导航并等待 READY，另一个已初始化环境的终端执行：
 
 ```bash
+source ws/install/setup.bash
 ros2 run robot_navigation park.py --bay 1
 ```
 
@@ -114,6 +112,7 @@ ros2 run robot_navigation park.py --bay 1
 1.容差角度增大
 2.再次规划
 3.规划不是一段的问题
+4.车位1会撞墙
 
 MPPI 关键参数（`controller:=mppi`）：
 
