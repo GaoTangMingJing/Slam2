@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.8)
 project(robot_sim)
 find_package(ament_cmake REQUIRED)
-install(DIRECTORY urdf launch config worlds DESTINATION share/${PROJECT_NAME}
+install(DIRECTORY urdf launch config worlds models DESTINATION share/${PROJECT_NAME}
   PATTERN "__pycache__" EXCLUDE)
-install(PROGRAMS scripts/cmd_vel_watchdog.py scripts/check_sim.py
+install(PROGRAMS scripts/cmd_vel_watchdog.py scripts/check_sim.py scripts/spawn_parked_car.py scripts/parked_cars.py
   DESTINATION lib/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)

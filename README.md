@@ -127,3 +127,25 @@ MPPI 关键参数（`controller:=mppi`）：
 | 强制换向裁剪 / 轨迹可视化 | 关闭 / 开启 |
 
 MPPI 不使用 RPP 前视时间、最低接近速度和终点减速距离参数。两组控制槽共用同一 MPPI 配置；使用完整车身碰撞评分和规划姿态，无前进偏好。配置见 [mppi.yaml](ws/src/robot_navigation/config/mppi.yaml)，显示与验证见 [MPPI 说明](docs/mppi.md)。
+
+## 静态障碍车辆
+
+已提供独立乘用车模型（约4.31 × 1.87 × 1.50 m），不改空车库地图。保持仿真/导航运行（不要先 Ctrl+C 退出），等待 READY 后，另一个终端运行：
+
+```bash
+ros2 launch robot_sim spawn_parked_car.launch.py
+```
+
+默认在1号车位放入一辆静态车；测试时选择其他空位。支持单车加载及按编号批量放置、删除。详见 [模型和加载说明](docs/static_car.md)。
+
+仿真保持运行时，可按车位批量管理静态测试车：
+
+```bash
+source ws/install/setup.bash
+ros2 run robot_sim parked_cars.py spawn --bays 2 3 6
+ros2 run robot_sim parked_cars.py list
+ros2 run robot_sim parked_cars.py delete --bays 2 6
+ros2 run robot_sim parked_cars.py delete --all
+```
+
+已存在的测试车会跳过；清空仅删除 parked_car_1 至 parked_car_8，不影响机器人和车库。目标车位应保持空闲。
