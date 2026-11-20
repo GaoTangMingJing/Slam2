@@ -16,9 +16,8 @@
       <ReactiveFallback>
         <GoalUpdated/>
         <Sequence>
-          <ClearEntireCostmap service_name="local_costmap/clear_entirely_local_costmap"/>
-          <ClearEntireCostmap service_name="global_costmap/clear_entirely_global_costmap"/>
-          <Wait wait_duration="2"/>
+          <RemovePassedGoals input_goals="{goals}" output_goals="{goals}" radius="0.5"/>
+          <ComputePathThroughPoses goals="{goals}" path="{path}" planner_id="GridBased"/>
         </Sequence>
       </ReactiveFallback>
     </RecoveryNode>

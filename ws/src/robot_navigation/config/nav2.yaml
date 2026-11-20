@@ -16,7 +16,8 @@ controller_server:
     min_x_velocity_threshold: 0.001
     min_y_velocity_threshold: 0.001
     min_theta_velocity_threshold: 0.001
-    failure_tolerance: 1.0
+    # RPP's predicted collision must immediately stop FollowPath and replan.
+    failure_tolerance: 0.0
     progress_checker_plugin: progress_checker
     goal_checker_plugins:
     - goal_checker
@@ -27,9 +28,10 @@ controller_server:
       required_movement_radius: 0.15
       movement_time_allowance: 25.0
     goal_checker:
-      plugin: nav2_controller::SimpleGoalChecker
+      plugin: robot_navigation::ReverseGoalChecker
       xy_goal_tolerance: 0.1
       yaw_goal_tolerance: 0.261799387799149
+      reverse_yaw_goal_tolerance: 0.08726646259971647
       stateful: false
     FollowPath:
       plugin: robot_navigation::DirectionRPP
@@ -99,7 +101,7 @@ local_costmap:
       resolution: 0.1
       transform_tolerance: 0.5
       footprint: '[[-0.45,-1.80],[2.10,-1.80],[2.10,1.80],[-0.45,1.80]]'
-      footprint_padding: 0.05
+      footprint_padding: 0.1
       plugins:
       - static_layer
       - obstacle_layer
@@ -150,7 +152,7 @@ global_costmap:
       transform_tolerance: 0.5
       track_unknown_space: true
       footprint: '[[-0.45,-1.80],[2.10,-1.80],[2.10,1.80],[-0.45,1.80]]'
-      footprint_padding: 0.05
+      footprint_padding: 0.1
       plugins:
       - static_layer
       - obstacle_layer

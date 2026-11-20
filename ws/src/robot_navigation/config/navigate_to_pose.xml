@@ -19,9 +19,9 @@
       <ReactiveFallback>
         <GoalUpdated/>
         <Sequence>
-          <ClearEntireCostmap service_name="local_costmap/clear_entirely_local_costmap"/>
-          <ClearEntireCostmap service_name="global_costmap/clear_entirely_global_costmap"/>
-          <Wait wait_duration="2"/>
+          <!-- Keep observed obstacles. IsPathValid can accept the old path even
+               after RPP rejects its tracking arc, so recovery must replan. -->
+          <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
         </Sequence>
       </ReactiveFallback>
     </RecoveryNode>

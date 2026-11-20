@@ -23,6 +23,7 @@ TEST(Nav2Plugins, LoadsOfficialMPPI)
 }
 
 #include "robot_navigation/direction_path.hpp"
+#include "robot_navigation/reverse_goal_checker.hpp"
 
 TEST(Nav2Plugins, LoadsDirectionFilter)
 {
@@ -81,4 +82,57 @@ TEST(DirectionPath, PositionAndOrientationAreBothRequiredForAdvancing)
   EXPECT_TRUE(robot_navigation::atSegmentEnd(pose,end,.1,.15));
   pose.position.x=.11;
   EXPECT_FALSE(robot_navigation::atSegmentEnd(pose,end,.1,.15));
+}
+
+TEST(DirectionPath, FinalDirectionUsesPathHeadingNotGoalHeadingOrVelocity)
+{
+  EXPECT_FALSE(robot_navigation::endsInReverse(makePath({0,1,2})));
+  EXPECT_TRUE(robot_navigation::endsInReverse(makePath({0,-1,-2})));
+  EXPECT_TRUE(robot_navigation::endsInReverse(makePath({0,1,0,-1,-1})));
+  EXPECT_FALSE(robot_navigation::endsInReverse(makePath({0,-1,0,1})));
+  auto reversed_heading=makePath({0,1,2});
+  for (auto & p : reversed_heading.poses) {
+    p.pose.orientation.z=1;
+    p.pose.orientation.w=0;
+  }
+  EXPECT_TRUE(robot_navigation::endsInReverse(reversed_heading));
+  EXPECT_FALSE(robot_navigation::endsInReverse(makePath({0})));
+}
+
+TEST(Nav2Plugins, ReverseFinalYawDoesNotChangeForwardOrCuspTolerance)
+{
+  rclcpp::init(0, nullptr);
+  {
+    pluginlib::ClassLoader<nav2_core::GoalChecker> loader("nav2_core", "nav2_core::GoalChecker");
+    auto plugin=loader.createSharedInstance("robot_navigation::ReverseGoalChecker");
+    auto checker=dynamic_cast<robot_navigation::ReverseGoalChecker *>(plugin.get());
+    ASSERT_NE(checker, nullptr);
+    auto node=std::make_shared<rclcpp_lifecycle::LifecycleNode>("reverse_goal_test");
+    node->declare_parameter("goal_checker.xy_goal_tolerance", .1);
+    node->declare_parameter("goal_checker.yaw_goal_tolerance", M_PI/12);
+    node->declare_parameter("goal_checker.reverse_yaw_goal_tolerance", M_PI/36);
+    node->declare_parameter("goal_checker.stateful", false);
+    checker->initialize(node, "goal_checker", nullptr);
+    auto goal=makePath({0}).poses[0].pose;
+    auto pose=goal;
+    pose.position.x=.05;
+    pose.orientation.z=std::sin((M_PI/18)/2); // 10 degrees
+    pose.orientation.w=std::cos((M_PI/18)/2);
+    geometry_msgs::msg::Twist velocity;
+    EXPECT_TRUE(checker->isGoalReached(pose,goal,velocity));
+    checker->setReverseFinal(true);
+    EXPECT_FALSE(checker->isGoalReached(pose,goal,velocity));
+    geometry_msgs::msg::Pose tolerance;
+    checker->getTolerances(tolerance,velocity);
+    EXPECT_NEAR(robot_navigation::yaw(tolerance.orientation), M_PI/36, 1e-9);
+    pose.orientation.z=std::sin((M_PI/45)/2); // 4 degrees
+    pose.orientation.w=std::cos((M_PI/45)/2);
+    EXPECT_TRUE(checker->isGoalReached(pose,goal,velocity));
+    pose.position.x=.11;
+    EXPECT_FALSE(checker->isGoalReached(pose,goal,velocity));
+    checker->reset();
+    checker->getTolerances(tolerance,velocity);
+    EXPECT_NEAR(robot_navigation::yaw(tolerance.orientation), M_PI/12, 1e-9);
+  }
+  rclcpp::shutdown();
 }

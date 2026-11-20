@@ -57,6 +57,7 @@ def configure_controller(params, requested, profile):
         if profile['prune_distance'] < profile['time_steps'] * profile['model_dt'] * max(profile['vx_max'], abs(profile['vx_min'])):
             raise ValueError('MPPI reference range is shorter than prediction travel')
         server = params['controller_server']['ros__parameters']
+        server['goal_checker']['plugin'] = 'nav2_controller::SimpleGoalChecker'
         server['controller_frequency'] = 1.0 / profile['model_dt']
         for name in ('FollowPath',):
             server[name] = copy.deepcopy(profile)

@@ -2,6 +2,7 @@
 #include <mutex>
 #include <string>
 #include "robot_navigation/direction_path.hpp"
+#include "robot_navigation/reverse_goal_checker.hpp"
 #include "nav2_core/controller.hpp"
 #include "nav2_core/exceptions.hpp"
 #include "pluginlib/class_loader.hpp"
@@ -45,6 +46,7 @@ public:
       throw nav2_core::PlannerException(e.what());
     }
     current_=0;
+    reverse_final_=endsInReverse(path);
     rpp_->setPlan(segments_.front());
     report();
   }
@@ -54,6 +56,9 @@ public:
   {
     std::lock_guard<std::mutex> guard(mutex_);
     if (segments_.empty()) {throw nav2_core::PlannerException("No direction path");}
+    auto reverse_checker=dynamic_cast<ReverseGoalChecker *>(checker);
+    // Intermediate direction changes always use the normal tolerances.
+    if (reverse_checker) {reverse_checker->setReverseFinal(false);}
     if (current_+1<segments_.size()) {
       geometry_msgs::msg::Pose tolerance;
       geometry_msgs::msg::Twist velocity_tolerance;
@@ -80,6 +85,9 @@ public:
         report();
       }
     }
+    if (reverse_checker) {
+      reverse_checker->setReverseFinal(reverse_final_ && current_+1==segments_.size());
+    }
     return rpp_->computeVelocityCommands(pose, velocity, checker);
   }
   void setSpeedLimit(const double & limit, const bool & percentage) override
@@ -103,6 +111,8 @@ private:
   nav2_core::Controller::Ptr rpp_;
   std::vector<nav_msgs::msg::Path> segments_;
   size_t current_{0};
+  bool reverse_final_{false};
 };
 }
 PLUGINLIB_EXPORT_CLASS(robot_navigation::DirectionRPP, nav2_core::Controller)
+PLUGINLIB_EXPORT_CLASS(robot_navigation::ReverseGoalChecker, nav2_core::GoalChecker)

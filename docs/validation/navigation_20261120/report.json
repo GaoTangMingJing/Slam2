@@ -1,0 +1,130 @@
+{
+  "session": "nav_20261120_112939_837126",
+  "plan_times": [
+    8.465,
+    9.889,
+    21.153,
+    40.897
+  ],
+  "terminal_errors": [
+    {
+      "time": 71.473,
+      "/odom": {
+        "pose": [
+          10.78845542242851,
+          5.958260591244215,
+          -1.6564486103430944
+        ],
+        "position_error": 0.015484927561881339,
+        "yaw_error_deg": -4.9075423569715655
+      },
+      "/sim/ground_truth": {
+        "pose": [
+          10.828825717218587,
+          6.000141096764543,
+          -1.6586432507684723
+        ],
+        "position_error": 0.04416401665010931,
+        "yaw_error_deg": -5.033285990894513
+      }
+    },
+    {
+      "time": 71.521,
+      "/odom": {
+        "pose": [
+          10.78877788648918,
+          5.970137853039558,
+          -1.6551466458420867
+        ],
+        "position_error": 0.006047292498816258,
+        "yaw_error_deg": -4.832945285987967
+      },
+      "/sim/ground_truth": {
+        "pose": [
+          10.830567823611759,
+          6.019932493851763,
+          -1.6585709788681848
+        ],
+        "position_error": 0.05962930549978298,
+        "yaw_error_deg": -5.029145116030651
+      }
+    },
+    {
+      "time": 72,
+      "/odom": {
+        "pose": [
+          10.794312143975182,
+          6.001705850734635,
+          -1.6553099437867107
+        ],
+        "position_error": 0.029106253195505683,
+        "yaw_error_deg": -4.842301569018082
+      },
+      "/sim/ground_truth": {
+        "pose": [
+          10.831472490913534,
+          6.030216289130074,
+          -1.6584834515614617
+        ],
+        "position_error": 0.06856654119377405,
+        "yaw_error_deg": -5.024130170763269
+      }
+    },
+    {
+      "time": 74,
+      "/odom": {
+        "pose": [
+          10.794925087673844,
+          6.002729111836418,
+          -1.6553702652359281
+        ],
+        "position_error": 0.030135966217589395,
+        "yaw_error_deg": -4.845757733472354
+      },
+      "/sim/ground_truth": {
+        "pose": [
+          10.831472490913534,
+          6.030216289130074,
+          -1.6584834515614617
+        ],
+        "position_error": 0.06856654119377405,
+        "yaw_error_deg": -5.024130170763269
+      }
+    },
+    {
+      "time": 77,
+      "/odom": {
+        "pose": [
+          10.795047432422411,
+          6.00044882867532,
+          -1.65538866691342
+        ],
+        "position_error": 0.027859218981633495,
+        "yaw_error_deg": -4.846812071928594
+      },
+      "/sim/ground_truth": {
+        "pose": [
+          10.831472490913534,
+          6.030216289130074,
+          -1.6584834515614617
+        ],
+        "position_error": 0.06856654119377405,
+        "yaw_error_deg": -5.024130170763269
+      }
+    }
+  ],
+  "note": "Truth uses world->map x+8 and rear axle offset -0.8m; odometry uses nearest recorded map->odom transform. Command angles reconstructed from final Twist, wheelbase1.6m and track3m.",
+  "findings": {
+    "recovery_reused_old_path": "No /plan at recovery FollowPath starts 17.921 or 24.353s. The fallback accepted IsPathValid despite RPP collision failure.",
+    "terminal_direction_changes": "At least 12 signed command reversals above 0.025m/s between 62.657 and 71.009s; no wheel-settle wait.",
+    "steering_lag_example": {
+      "time": 52.657,
+      "requested_left_deg": 46.84761,
+      "actual_left_deg": -18.95168
+    },
+    "success_localized_yaw_deg": 4.8329453,
+    "settled_localized_yaw_deg": 4.8468121,
+    "simulated_truth_yaw_deg": 5.02413,
+    "changes": "Recovery keeps obstacle maps, waits 2s, and forcibly computes a new path; max recovery count remains 1. No steering wait or physical plugin changes."
+  }
+}
