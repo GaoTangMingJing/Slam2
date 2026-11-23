@@ -35,7 +35,7 @@ def main():
     if args.list or args.dry_run:
         return
     from navigate_to import main as navigate
-    navigate(navigation_arguments(target,args.timeout,ros_args),preview=True)
+    navigate(navigation_arguments(target,args.timeout,ros_args), preview=True, verify_parking=True)
 
 
 if __name__=='__main__':

@@ -2,7 +2,4 @@
   <class type="robot_navigation::DirectionRPP" base_class_type="nav2_core::Controller">
     <description>Filters mixed paths into current-direction segments for official RPP.</description>
   </class>
-  <class type="robot_navigation::ReverseGoalChecker" base_class_type="nav2_core::GoalChecker">
-    <description>SimpleGoalChecker with a tighter yaw tolerance on RPP reverse final segments.</description>
-  </class>
 </library>

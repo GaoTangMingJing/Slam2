@@ -2,7 +2,6 @@
 #include <mutex>
 #include <string>
 #include "robot_navigation/direction_path.hpp"
-#include "robot_navigation/reverse_goal_checker.hpp"
 #include "nav2_core/controller.hpp"
 #include "nav2_core/exceptions.hpp"
 #include "pluginlib/class_loader.hpp"
@@ -21,6 +20,9 @@ public:
     std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap) override
   {
     node_=parent;
+    const auto node = parent.lock();
+    segment_xy_tolerance_ = node->get_parameter("goal_checker.xy_goal_tolerance").as_double();
+    segment_yaw_tolerance_ = node->get_parameter("goal_checker.yaw_goal_tolerance").as_double();
     name_=name;
     tf_=tf;
     loader_=std::make_unique<pluginlib::ClassLoader<nav2_core::Controller>>(
@@ -46,7 +48,6 @@ public:
       throw nav2_core::PlannerException(e.what());
     }
     current_=0;
-    reverse_final_=endsInReverse(path);
     rpp_->setPlan(segments_.front());
     report();
   }
@@ -56,15 +57,7 @@ public:
   {
     std::lock_guard<std::mutex> guard(mutex_);
     if (segments_.empty()) {throw nav2_core::PlannerException("No direction path");}
-    auto reverse_checker=dynamic_cast<ReverseGoalChecker *>(checker);
-    // Intermediate direction changes always use the normal tolerances.
-    if (reverse_checker) {reverse_checker->setReverseFinal(false);}
     if (current_+1<segments_.size()) {
-      geometry_msgs::msg::Pose tolerance;
-      geometry_msgs::msg::Twist velocity_tolerance;
-      if (!checker || !checker->getTolerances(tolerance, velocity_tolerance)) {
-        throw nav2_core::PlannerException("Cannot read existing goal tolerances");
-      }
       auto query=pose;
       try {
         if (pose.header.frame_id != segments_[current_].header.frame_id) {
@@ -74,19 +67,13 @@ public:
       } catch (const tf2::TransformException & e) {
         throw nav2_core::PlannerException(e.what());
       }
-      const double xy=tolerance.position.x;
-      const double angle=std::abs(yaw(tolerance.orientation));
-      if (!std::isfinite(xy) || xy<0 || !std::isfinite(angle)) {
-        throw nav2_core::PlannerException("Unsupported goal tolerances");
-      }
-      if (atSegmentEnd(query.pose, segments_[current_].poses.back().pose, xy, angle)) {
+      if (atSegmentEnd(query.pose, segments_[current_].poses.back().pose,
+          segment_xy_tolerance_, segment_yaw_tolerance_))
+      {
         ++current_;
         rpp_->setPlan(segments_[current_]);
         report();
       }
-    }
-    if (reverse_checker) {
-      reverse_checker->setReverseFinal(reverse_final_ && current_+1==segments_.size());
     }
     return rpp_->computeVelocityCommands(pose, velocity, checker);
   }
@@ -111,8 +98,8 @@ private:
   nav2_core::Controller::Ptr rpp_;
   std::vector<nav_msgs::msg::Path> segments_;
   size_t current_{0};
-  bool reverse_final_{false};
+  double segment_xy_tolerance_{};
+  double segment_yaw_tolerance_{};
 };
 }
 PLUGINLIB_EXPORT_CLASS(robot_navigation::DirectionRPP, nav2_core::Controller)
-PLUGINLIB_EXPORT_CLASS(robot_navigation::ReverseGoalChecker, nav2_core::GoalChecker)

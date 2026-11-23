@@ -20,8 +20,7 @@ class NavigationGuard(Node):
         super().__init__('navigation_guard')
         self.radius = float(self.declare_parameter('minimum_turning_radius', 3.0).value)
         self.max_speed = float(self.declare_parameter('max_speed', 1.5).value)
-        self.max_reverse_speed = float(self.declare_parameter('max_reverse_speed', 1.5).value)
-        if self.radius <= 0 or self.max_speed <= 0 or self.max_reverse_speed <= 0:
+        if self.radius <= 0 or self.max_speed <= 0:
             raise ValueError('Turning radius and maximum speed must be positive')
         self.localized = False
         self.matches = 0
@@ -36,7 +35,7 @@ class NavigationGuard(Node):
         self.state_known = False
         self.last_status = None
         self.last_reason = None
-        self.publisher = self.create_publisher(Twist, '/cmd_vel', 10)
+        self.publisher = self.create_publisher(Twist, '/navigation/cmd_vel_guarded', 10)
         self.ready_publisher = self.create_publisher(
             Bool, '/navigation/ready', QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.status_publisher = self.create_publisher(
@@ -135,7 +134,7 @@ class NavigationGuard(Node):
             self.last_status = ready
         output = Twist()
         if ready and now-self.last_command < 0.5:
-            output.linear.x = max(-self.max_reverse_speed, min(self.max_speed, self.command.linear.x))
+            output.linear.x = max(-self.max_speed, min(self.max_speed, self.command.linear.x))
             limit = abs(output.linear.x) / self.radius
             output.angular.z = max(-limit, min(limit, self.command.angular.z))
         self.publisher.publish(output)

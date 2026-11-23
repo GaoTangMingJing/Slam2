@@ -10,14 +10,13 @@ independent_ackermann:
     steering_rate: 0.8
     stopped_speed: 0.03
     steering_tolerance: 0.05235987755982989
-    settle_time: 0.2
     alignment_timeout: 5.0
     command_timeout: 0.5
     feedback_timeout: 0.5
     control_period: 0.02
     # Force PID for the official Gazebo JointPositionController (not ABS mode).
-    steering_p: 8000.0
-    steering_i: 2000.0
+    steering_p: 18000.0
+    steering_i: 12000.0
     steering_integral_limit: 1000.0
     steering_d: 800.0
     steering_effort: 3000.0

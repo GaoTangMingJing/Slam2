@@ -3,9 +3,10 @@
   <xacro:arg name="camera_rate" default="60.0"/>
   <xacro:arg name="camera_width" default="1280"/>
   <xacro:arg name="camera_height" default="720"/>
+  <xacro:arg name="camera_enabled" default="true"/>
   <xacro:arg name="chassis_control" default="legacy"/>
-  <xacro:arg name="steering_p" default="8000.0"/>
-  <xacro:arg name="steering_i" default="2000.0"/>
+  <xacro:arg name="steering_p" default="18000.0"/>
+  <xacro:arg name="steering_i" default="12000.0"/>
   <xacro:arg name="steering_integral_limit" default="1000.0"/>
   <xacro:arg name="steering_d" default="800.0"/>
   <xacro:arg name="steering_effort" default="3000.0"/>
@@ -140,6 +141,7 @@
     <parent link="camera_link"/><child link="camera_optical_frame"/>
     <origin xyz="0.075 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
   </joint>
+  <xacro:if value="$(arg camera_enabled)">
   <gazebo reference="camera_link">
     <sensor name="rgbd_camera" type="rgbd_camera">
       <pose>0.075 0 0 0 0 0</pose>
@@ -152,6 +154,7 @@
       </camera>
     </sensor>
   </gazebo>
+  </xacro:if>
 
   <gazebo>
     <xacro:if value="${'$(arg chassis_control)' == 'legacy'}">

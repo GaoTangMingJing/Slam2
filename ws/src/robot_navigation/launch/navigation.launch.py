@@ -7,7 +7,8 @@ import subprocess
 
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, LogInfo, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, LogInfo, OpaqueFunction, RegisterEventHandler
+from launch.event_handlers import OnProcessExit
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -52,12 +53,11 @@ def configure_controller(params, requested, profile):
         smoother = params['velocity_smoother']['ros__parameters']
         if profile['AckermannConstraints']['min_turning_r'] < guard['minimum_turning_radius']:
             raise ValueError('MPPI turning radius is below chassis limit')
-        if profile['vx_max'] > min(guard['max_speed'], smoother['max_velocity'][0]) or abs(profile['vx_min']) > min(guard['max_reverse_speed'], abs(smoother['min_velocity'][0])):
+        if profile['vx_max'] > min(guard['max_speed'], smoother['max_velocity'][0]) or abs(profile['vx_min']) > min(guard['max_speed'], abs(smoother['min_velocity'][0])):
             raise ValueError('MPPI speeds exceed downstream limits')
         if profile['prune_distance'] < profile['time_steps'] * profile['model_dt'] * max(profile['vx_max'], abs(profile['vx_min'])):
             raise ValueError('MPPI reference range is shorter than prediction travel')
         server = params['controller_server']['ros__parameters']
-        server['goal_checker']['plugin'] = 'nav2_controller::SimpleGoalChecker'
         server['controller_frequency'] = 1.0 / profile['model_dt']
         for name in ('FollowPath',):
             server[name] = copy.deepcopy(profile)
@@ -167,8 +167,7 @@ def launch_setup(context):
             condition=IfCondition(LaunchConfiguration('start_sim')),
             launch_arguments={'gui': LaunchConfiguration('gui'), 'publish_wheel_tf': 'false',
                               'chassis_control': LaunchConfiguration('chassis_control'),
-                              'max_speed': str(min(params['navigation_guard']['ros__parameters']['max_speed'],
-                                                   params['navigation_guard']['ros__parameters']['max_reverse_speed'])),
+                              'max_speed': str(params['navigation_guard']['ros__parameters']['max_speed']),
                               'minimum_turning_radius': str(params['navigation_guard']['ros__parameters']['minimum_turning_radius']),
                               'linear_acceleration': str(params['velocity_smoother']['ros__parameters']['max_accel'][0]),
                               'linear_deceleration': str(abs(params['velocity_smoother']['ros__parameters']['max_decel'][0])),
@@ -234,6 +233,8 @@ def launch_setup(context):
             remappings.append(('transformed_global_plan', '/received_global_plan'))
         actions.append(Node(package=package, executable=executable, name=executable,
                             parameters=[str(runtime_params)], output='screen', remappings=remappings))
+    rviz_wait = Node(package='robot_navigation', executable='wait_rviz_tf.py', output='screen',
+                     condition=IfCondition(LaunchConfiguration('rviz')))
     actions.extend([
         LogInfo(msg=f'Navigation rosbag: {session / "rosbag"}',
                 condition=IfCondition(LaunchConfiguration('record'))),
@@ -243,7 +244,8 @@ def launch_setup(context):
                  '-o', str(session / 'rosbag'),
                  '/clock', '/tf', '/tf_static', '/plan', '/received_global_plan',
                  '/lookahead_collision_arc', '/lookahead_point', '/trajectories', '/navigation/goal_footprint', '/odom', '/joint_states',
-                 '/navigation/cmd_vel_raw', '/navigation/cmd_vel', '/cmd_vel', '/sim/cmd_vel',
+                 '/navigation/cmd_vel_raw', '/navigation/cmd_vel', '/navigation/cmd_vel_guarded',
+                 '/cmd_vel', '/sim/cmd_vel',
                  '/sim/ground_truth', '/navigation/status', '/navigation/ready',
                  '/chassis/steering_target', '/chassis/status',
                  '/chassis/front_left_angle', '/chassis/front_right_angle',
@@ -262,12 +264,14 @@ def launch_setup(context):
                           'node_names': [name for _, name in servers]}]),
         Node(package='robot_navigation', executable='navigation_guard.py', name='navigation_guard',
              output='screen', parameters=[str(runtime_params)]),
+        RegisterEventHandler(OnProcessExit(target_action=rviz_wait, on_exit=[
         Node(package='rviz2', executable='rviz2', name='navigation_rviz', output='screen',
              prefix=rviz_prefix,
              sigterm_timeout='10',
              parameters=[{'use_sim_time': True}],
              arguments=['-d', str(rviz_path)],
-             condition=IfCondition(LaunchConfiguration('rviz'))),
+             condition=IfCondition(LaunchConfiguration('rviz')))])),
+        rviz_wait,
     ])
     return actions
 

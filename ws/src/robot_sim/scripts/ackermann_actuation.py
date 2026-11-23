@@ -19,7 +19,6 @@ class Limits:
     steering_rate: float = 0.8
     stopped_speed: float = 0.03
     steering_tolerance: float = math.radians(3)
-    settle_time: float = 0.2
     alignment_timeout: float = 5.0
 
     def __post_init__(self):
@@ -71,12 +70,12 @@ class Actuation:
         self.direction = 0
         self.pending = 0
         self.since = None
-        self.stable_since = None
+        self.alignment_blocker = 'UNKNOWN'
 
     def stopped(self, reason):
         self.speed = 0.0
         self.pending = self.direction = 0
-        self.stable_since = self.since = None
+        self.since = None
         self.state = reason
         return self.output()
 
@@ -117,7 +116,7 @@ class Actuation:
         if not sign:
             # Do not steer back to zero while braking or after cancellation.
             self.pending = 0
-            self.since = self.stable_since = None
+            self.since = None
             self.speed = approach(self.speed, 0.0, l.linear_deceleration*dt)
             self.state = 'IDLE' if abs(self.speed)<1e-6 else 'BRAKING'
             return self.output()
@@ -134,7 +133,6 @@ class Actuation:
                 self.state = 'BRAKING'
                 if self.since is None:
                     self.since = now
-                self.stable_since = None
             if self.since is None:
                 self.since = now
             if now-self.since > l.alignment_timeout:
@@ -144,26 +142,25 @@ class Actuation:
             if abs(actual_speed)>l.stopped_speed or abs(self.speed)>1e-6:
                 # Keep the outgoing steering while braking the previous gear.
                 self.state = 'BRAKING'
+                self.alignment_blocker = 'REAR_WHEELS_MOVING'
                 return self.output()
             self.state = 'ALIGNING'
             self.speed = 0.0
             self.target = desired
             self.move_steering(self.target,dt)
-            error = max(abs(a-b) for angles in (actual_angles,self.angles)
-                        for a,b in zip(angles,self.target))
-            if error <= l.steering_tolerance:
-                if self.stable_since is None:
-                    self.stable_since = now
-            else:
-                self.stable_since = None
-            if self.stable_since is None or now-self.stable_since < l.settle_time:
+            actual_error = max(abs(angle - target) for angle, target in zip(actual_angles, self.target))
+            command_error = max(abs(angle - target) for angle, target in zip(self.angles, self.target))
+            if max(actual_error, command_error) > l.steering_tolerance:
+                self.alignment_blocker = (
+                    'COMMANDED_ANGLE_RAMP' if command_error > l.steering_tolerance else 'ACTUAL_ANGLE_ERROR')
                 return self.output()
             # A stale old-direction smoother command can never release a start.
             if command[0]*sign <= 1e-6:
+                self.alignment_blocker = 'WAITING_FOR_NEW_DIRECTION_COMMAND'
                 return self.output()
             self.direction = sign
             self.pending = 0
-            self.since = self.stable_since = None
+            self.since = None
         self.state = 'DRIVING'
         self.target = desired
         self.move_steering(self.target,dt)

@@ -15,11 +15,14 @@ import yaml
 def launch_setup(context):
     share = get_package_share_directory('robot_sim')
     mode = LaunchConfiguration('chassis_control').perform(context)
+    steering_test = LaunchConfiguration('steering_test').perform(context).lower() in ('true', '1')
     if mode not in ('independent','legacy'):
         raise ValueError('chassis_control must be independent or legacy')
     if mode == 'independent' and LaunchConfiguration('publish_wheel_tf').perform(context).lower() in ('true','1'):
         raise ValueError('Wheel odometry TF requires chassis_control:=legacy; independent uses RGB-D odometry')
-    with open(os.path.join(share,'config','actuation.yaml')) as stream:
+    if steering_test and mode != 'independent':
+        raise ValueError('Steering response test requires chassis_control:=independent')
+    with open(LaunchConfiguration('actuation_config').perform(context)) as stream:
         actuation = yaml.safe_load(stream)['independent_ackermann']['ros__parameters']
     for key in ('max_speed','minimum_turning_radius','linear_acceleration','linear_deceleration'):
         actuation[key] = float(LaunchConfiguration(key).perform(context))
@@ -30,7 +33,7 @@ def launch_setup(context):
     spawn_z = '0.03'
     description = xacro.process_file(
         LaunchConfiguration('xacro_file').perform(context), mappings={
-            **camera, 'chassis_control': mode,
+            **camera, 'chassis_control': mode, 'camera_enabled': str(not steering_test).lower(),
             **{k:str(actuation[k]) for k in ('steering_p','steering_i','steering_integral_limit',
                                            'steering_d','steering_effort')}}).toxml()
     command = ['ign', 'gazebo', '-r', '-v', '3']
@@ -50,7 +53,7 @@ def launch_setup(context):
             'GZ_SIM_RESOURCE_PATH': resource_path,
         },
         output='screen')
-    return [
+    actions = [
         gazebo,
         RegisterEventHandler(OnProcessExit(
             target_action=gazebo, on_exit=[Shutdown(reason='Gazebo exited')])),
@@ -77,8 +80,17 @@ def launch_setup(context):
              output='screen'),
         Node(package='robot_sim', executable='independent_ackermann.py',
              parameters=[{'use_sim_time': True, **actuation}],
-             condition=IfCondition(str(mode=='independent')), output='screen'),
+             condition=IfCondition(str(mode=='independent' and not steering_test)), output='screen'),
     ]
+    if steering_test:
+        test = Node(package='robot_sim', executable='check_steering.py',
+                    parameters=[actuation], output='screen')
+        actions.extend([
+            RegisterEventHandler(OnProcessExit(
+                target_action=test, on_exit=[Shutdown(reason='Steering response test finished')])),
+            test,
+        ])
+    return actions
 
 
 def generate_launch_description():
@@ -88,6 +100,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('chassis_control', default_value='independent',
                               description='independent wheel actuation with alignment, or legacy Ackermann plugin'),
+        DeclareLaunchArgument('actuation_config', default_value=os.path.join(share, 'config', 'actuation.yaml')),
+        DeclareLaunchArgument('steering_test', default_value='false',
+                              description='Run the isolated stationary steering response test and exit'),
         *[DeclareLaunchArgument(k, default_value=str(actuation[k])) for k in
           ('max_speed','minimum_turning_radius','linear_acceleration','linear_deceleration')],
         DeclareLaunchArgument('world', default_value=os.path.join(share, 'worlds', 'single_garage.sdf')),

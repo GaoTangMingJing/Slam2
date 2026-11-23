@@ -14,6 +14,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
 from ackermann_actuation import Actuation, Limits, curvature, steering_angles, rear_wheel_speeds
+from check_steering import response_metrics
 
 
 def ready(direction=1, k=0.0):
@@ -57,10 +58,12 @@ def test_reversal_stops_then_waits_for_both_actual_wheels(old_sign):
     # One wheel at target is insufficient.
     out=c.step(2.42,.02,intent,(target[0],0),0,intent)
     assert out.speed==0
-    for i in range(122,135):
-        out=c.step(i*.02,.02,intent,target,0,intent)
+    assert c.alignment_blocker=='ACTUAL_ANGLE_ERROR'
+    # Both wheels entering tolerance releases the start on this control tick.
+    actual = (target[0], target[1] - math.radians(2.9))
+    out=c.step(2.44,.02,intent,actual,0,intent)
     assert out.state=='DRIVING' and out.speed*old_sign<0
-    assert abs(out.speed)<=c.limits.linear_acceleration*.06
+    assert abs(out.speed)==pytest.approx(c.limits.linear_acceleration*.02)
 
 
 def test_neutral_cancels_pending_start_and_keeps_steering_while_stopped():
@@ -83,6 +86,7 @@ def test_timeout_is_latched_until_neutral_and_old_smoother_direction_cannot_rele
         out=c.step(i*.02,.02,(.1,0),desired,0,(-1,-.2))
         assert out.speed==0
     assert out.state=='ALIGNMENT_TIMEOUT'
+    assert c.alignment_blocker=='WAITING_FOR_NEW_DIRECTION_COMMAND'
     out=c.step(6,.02,(-1,-.2),desired,0,(-1,-.2))
     assert out.state=='ALIGNMENT_TIMEOUT' and out.speed==0
     assert c.step(6.02,.02,(0,0),desired,0,(0,0)).state=='IDLE'
@@ -97,6 +101,15 @@ def test_steering_ramp_preserves_geometry_and_per_wheel_rate_in_both_directions(
         k=math.tan(c.angles[0])/(1.6+1.5*math.tan(c.angles[0]))
         assert c.angles==pytest.approx(steering_angles(k,c.limits))
     assert c.angles==pytest.approx(steering_angles(-1/3,c.limits),abs=1e-5)
+
+
+def test_steering_response_requires_both_wheels_to_remain_in_tolerance():
+    samples = [(0.0, (0.0, 0.0)), (0.4, (.10, -.08)), (0.6, (.14, -.13)),
+               (0.8, (.10, -.09)), (1.3, (.10, -.10)), (1.4, (.10, -.10))]
+    settling, overshoot, error = response_metrics(samples, (0.0, 0.0), (.10, -.10), .025)
+    assert (settling, overshoot, error) == pytest.approx((.8, .04, 0.0))
+    unstable = samples[:-1] + [(1.4, (.14, -.10))]
+    assert math.isinf(response_metrics(unstable, (0.0, 0.0), (.10, -.10), .025)[0])
 
 
 @pytest.mark.parametrize('value',[math.nan,math.inf,-math.inf])
@@ -121,26 +134,53 @@ def load_node_module():
     return mod
 
 
-@pytest.mark.parametrize('failure',['command','feedback','intent','not_ready'])
-def test_node_watchdogs_override_an_active_alignment(failure,monkeypatch):
-    mod=load_node_module()
+def active_node(mod):
     n=mod.IndependentAckermann.__new__(mod.IndependentAckermann)
     n.control=ready()
     n.command=n.intent=(1,0)
     n.command_at=n.intent_at=n.feedback_at=10
+    n.manual=(0,0)
+    n.manual_at=-math.inf
     n.command_timeout=n.feedback_timeout=.5
-    n.nav_intent_seen=True
     n.nav_ready=True
     n.angles=(0,0); n.speed=.5; n.previous_time=0
     n.get_clock=Mock()
     n.get_clock.return_value.now.return_value.nanoseconds=20_000_000
     n.publish=Mock()
+    return n
+
+
+@pytest.mark.parametrize('failure',['command','feedback','intent','not_ready'])
+def test_node_watchdogs_override_an_active_alignment(failure,monkeypatch):
+    mod=load_node_module()
+    n=active_node(mod)
     monkeypatch.setattr(mod.time,'monotonic',lambda:10)
     if failure=='not_ready':n.nav_ready=False
     else:setattr(n,{'command':'command_at','feedback':'feedback_at','intent':'intent_at'}[failure],9)
     n.tick()
     assert n.publish.call_args.args[0].speed==0
     assert n.publish.call_args.args[0].state in ['COMMAND_STALE','FEEDBACK_STALE','INTENT_STALE','NOT_READY']
+
+
+def test_manual_motion_after_navigation_stops_publishing_intent(monkeypatch):
+    from geometry_msgs.msg import Twist
+    mod = load_node_module()
+    n = active_node(mod)
+    monkeypatch.setattr(mod.time, 'monotonic', lambda: 10)
+    n.intent_at = 9
+    n.receive_command(Twist())
+    command = Twist()
+    command.linear.x = .3
+    n.receive_manual(command)
+    n.tick()
+    assert n.publish.call_args.args[0].state == 'DRIVING'
+    assert n.publish.call_args.args[0].speed > 0
+    monkeypatch.setattr(mod.time, 'monotonic', lambda: 10.6)
+    n.feedback_at = 10.6
+    n.receive_command(Twist())
+    n.tick()
+    assert n.publish.call_args.args[0].state == 'INTENT_STALE'
+    assert n.publish.call_args.args[0].speed == 0
 
 
 def test_independent_sdf_has_exclusive_actuator_ownership_and_bridge_matches(tmp_path):
@@ -156,13 +196,15 @@ def test_independent_sdf_has_exclusive_actuator_ownership_and_bridge_matches(tmp
     actuators=[p for p in plugins if 'Controller' in p.get('name','')]
     assert len(actuators)==4
     assert len({p.findtext('joint_name') for p in actuators})==4
+    config = yaml.safe_load((ROOT/'config/actuation.yaml').read_text())['independent_ackermann']['ros__parameters']
     for p in actuators:
         if p.findtext('joint_name').endswith('_steering_joint'):
             assert p.findtext('use_velocity_commands')=='false'
-            assert float(p.findtext('p_gain'))==8000
-            assert float(p.findtext('i_gain'))==2000
-            assert float(p.findtext('i_max'))==1000
-            assert float(p.findtext('i_min'))==-1000
+            assert float(p.findtext('p_gain'))==config['steering_p']
+            assert float(p.findtext('i_gain'))==config['steering_i']
+            assert float(p.findtext('d_gain'))==config['steering_d']
+            assert float(p.findtext('i_max'))==config['steering_integral_limit']
+            assert float(p.findtext('i_min'))==-config['steering_integral_limit']
     bridges=yaml.safe_load((ROOT/'config/bridge_independent.yaml').read_text())
     for p in actuators:
         b=next(b for b in bridges if b['gz_topic_name']==p.findtext('topic'))

@@ -28,7 +28,7 @@ LAUNCH = module('navigation_launch_under_test', ROOT / 'launch/navigation.launch
 
 def guard(monkeypatch):
     node = GUARD.NavigationGuard.__new__(GUARD.NavigationGuard)
-    node.radius, node.max_speed, node.max_reverse_speed = 4.1, 1.5, 1.5
+    node.radius, node.max_speed = 4.1, 1.5
     node.localized, node.active, node.lost = True, True, False
     node.matches = 0
     node.last_odom = node.last_cloud = node.last_command = 100.0
@@ -171,7 +171,10 @@ def test_startup_reverse_selection_changes_only_normal_planner(requested, model)
     assert config['planner_server']['ros__parameters']['planner_plugins'] == ['GridBased']
     assert config['planner_server']['ros__parameters']['GridBased']['motion_model_for_search'] == model
     assert config['controller_server']['ros__parameters']['FollowPath']['allow_reversing']
-    assert config['navigation_guard']['ros__parameters']['max_reverse_speed'] == 1.5
+    assert config['planner_server']['ros__parameters']['GridBased']['reverse_penalty'] == 2.0
+    speed = config['navigation_guard']['ros__parameters']['max_speed']
+    smoother = config['velocity_smoother']['ros__parameters']
+    assert smoother['max_velocity'][0] == -smoother['min_velocity'][0] == speed == 1.5
 
 
 def test_startup_reverse_selection_rejects_unknown_value():

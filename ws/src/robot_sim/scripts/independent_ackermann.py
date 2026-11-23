@@ -28,9 +28,8 @@ class IndependentAckermann(Node):
         if any(not math.isfinite(v) or v<=0 for v in
                (self.command_timeout,self.feedback_timeout,period)):
             raise ValueError('Timeouts and control period must be finite and positive')
-        self.command = self.intent = (0.0,0.0)
-        self.command_at = self.intent_at = self.feedback_at = -math.inf
-        self.nav_intent_seen = False
+        self.command = self.intent = self.manual = (0.0,0.0)
+        self.command_at = self.intent_at = self.manual_at = self.feedback_at = -math.inf
         self.nav_ready = None
         self.angles = (0.0,0.0)
         self.speed = 0.0
@@ -42,7 +41,8 @@ class IndependentAckermann(Node):
         self.targets = self.create_publisher(JointState,'/chassis/steering_target',10)
         self.status = self.create_publisher(String,'/chassis/status',10)
         self.subs = [
-            self.create_subscription(Twist,'/cmd_vel',self.receive_command,10),
+            self.create_subscription(Twist,'/cmd_vel',self.receive_manual,10),
+            self.create_subscription(Twist,'/navigation/cmd_vel_guarded',self.receive_command,10),
             self.create_subscription(Twist,'/navigation/cmd_vel_raw',self.receive_intent,10),
             self.create_subscription(JointState,'/joint_states',self.receive_feedback,qos_profile_sensor_data),
             self.create_subscription(Bool,'/navigation/ready',self.receive_ready,10),
@@ -57,8 +57,11 @@ class IndependentAckermann(Node):
         self.command = (msg.linear.x,msg.angular.z)
         self.command_at = time.monotonic()
 
+    def receive_manual(self, msg):
+        self.manual = (msg.linear.x, msg.angular.z)
+        self.manual_at = time.monotonic()
+
     def receive_intent(self,msg):
-        self.nav_intent_seen = True
         self.intent = (msg.linear.x,msg.angular.z)
         self.intent_at = time.monotonic()
 
@@ -83,17 +86,18 @@ class IndependentAckermann(Node):
         self.previous_time = now
         if dt<0:
             output = self.control.stopped('CLOCK_RESET')
+        elif wall-self.feedback_at > self.feedback_timeout:
+            output = self.control.stopped('FEEDBACK_STALE')
+        elif wall-self.manual_at <= self.command_timeout:
+            output = self.control.step(now, dt, self.manual, self.angles, self.speed)
         elif self.nav_ready is False:
             output = self.control.stopped('NOT_READY')
         elif wall-self.command_at > self.command_timeout:
             output = self.control.stopped('COMMAND_STALE')
-        elif wall-self.feedback_at > self.feedback_timeout:
-            output = self.control.stopped('FEEDBACK_STALE')
-        elif self.nav_intent_seen and wall-self.intent_at > self.command_timeout:
+        elif wall-self.intent_at > self.command_timeout:
             output = self.control.stopped('INTENT_STALE')
         else:
-            output = self.control.step(now,dt,self.command,self.angles,self.speed,
-                                       self.intent if self.nav_intent_seen else None)
+            output = self.control.step(now,dt,self.command,self.angles,self.speed,self.intent)
         self.publish(output)
 
     def publish(self,output):
@@ -115,10 +119,11 @@ class IndependentAckermann(Node):
             if output.state=='ALIGNMENT_TIMEOUT':
                 target = self.control.target
                 self.get_logger().error(
-                    'Chassis: ALIGNMENT_TIMEOUT; target L/R=%.2f/%.2f deg, '
-                    'actual L/R=%.2f/%.2f deg, rear speed=%.3f m/s; '
+                    'Chassis: ALIGNMENT_TIMEOUT; last blocker=%s, target L/R=%.2f/%.2f deg, '
+                    'sent L/R=%.2f/%.2f deg, actual L/R=%.2f/%.2f deg, rear speed=%.3f m/s; '
                     'cancel the goal or send zero before retrying' %
-                    (math.degrees(target[0]),math.degrees(target[1]),
+                    (self.control.alignment_blocker, math.degrees(target[0]),math.degrees(target[1]),
+                     math.degrees(output.angles[0]), math.degrees(output.angles[1]),
                      math.degrees(self.angles[0]),math.degrees(self.angles[1]),self.speed))
             else:
                 self.get_logger().info('Chassis: '+output.state)

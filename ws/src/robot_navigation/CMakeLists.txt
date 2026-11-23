@@ -19,7 +19,7 @@ target_link_libraries(prepare_navigation_map PRIVATE rtabmap::core ${OpenCV_LIBR
 install(TARGETS prepare_navigation_map DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME}
   PATTERN "__pycache__" EXCLUDE)
-install(PROGRAMS scripts/navigation_guard.py scripts/navigate_to.py scripts/park.py
+install(PROGRAMS scripts/navigation_guard.py scripts/navigate_to.py scripts/park.py scripts/wait_rviz_tf.py
   DESTINATION lib/${PROJECT_NAME})
 install(FILES scripts/parking_geometry.py DESTINATION lib/${PROJECT_NAME})
 if(BUILD_TESTING)

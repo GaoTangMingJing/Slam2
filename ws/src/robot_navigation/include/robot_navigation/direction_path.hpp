@@ -58,21 +58,5 @@ inline bool atSegmentEnd(const geometry_msgs::msg::Pose & pose,
     std::abs(std::atan2(std::sin(error), std::cos(error))) <= angle;
 }
 
-inline bool endsInReverse(const nav_msgs::msg::Path & path)
-{
-  // Use the incoming tangent's vehicle heading; the very last pose may carry
-  // a separately requested goal heading. Ignore coincident terminal poses.
-  if (path.poses.size()<2) {return false;}
-  const auto & end=path.poses.back().pose.position;
-  for (size_t i=path.poses.size()-1; i>0; --i) {
-    const auto & previous=path.poses[i-1].pose;
-    const double dx=end.x-previous.position.x, dy=end.y-previous.position.y;
-    if (std::hypot(dx,dy)>1e-6) {
-      const double heading=yaw(previous.orientation);
-      return dx*std::cos(heading)+dy*std::sin(heading)<0;
-    }
-  }
-  return false;
-}
 }
 #endif

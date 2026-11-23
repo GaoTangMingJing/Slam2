@@ -1,6 +1,10 @@
 """Numbered garage goal coordinates; no separate parking planner or controller."""
 import math
 
+CORRECTION_DISTANCE = 2.0
+PARKING_POSITION_TOLERANCE = 0.1
+PARKING_YAW_TOLERANCE = math.radians(5)
+
 
 def transform_pose(pose, transform):
     x,y,heading=pose
@@ -20,6 +24,16 @@ def bay_target(config, number):
     if not all(math.isfinite(v) for v in target):
         raise ValueError('Non-finite target coordinates')
     return target
+
+
+def parking_error(actual, target):
+    dx, dy, yaw = (a - b for a, b in zip(actual, target))
+    return math.hypot(dx, dy), abs(math.atan2(math.sin(yaw), math.cos(yaw)))
+
+
+def correction_target(actual, target):
+    # Move toward the aisle along the bay axis from the measured stop position.
+    return transform_pose((CORRECTION_DISTANCE, 0.0, 0.0), (*actual[:2], target[2]))
 
 
 def footprint_corners(pose):

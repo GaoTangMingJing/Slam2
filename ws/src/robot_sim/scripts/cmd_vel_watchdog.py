@@ -17,25 +17,40 @@ class CommandWatchdog(Node):
             raise ValueError('timeout must be a finite positive number')
         self.command = Twist()
         self.received_at = -math.inf
+        self.navigation = Twist()
+        self.navigation_at = -math.inf
         self.publisher = self.create_publisher(Twist, '/sim/cmd_vel', 10)
         self.subscription = self.create_subscription(Twist, '/cmd_vel', self.receive, 10)
+        self.navigation_subscription = self.create_subscription(
+            Twist, '/navigation/cmd_vel_guarded', self.receive_navigation, 10)
         # Wall time is intentional: stale commands expire even while Gazebo is paused.
         self.wall_clock = Clock(clock_type=ClockType.STEADY_TIME)
         self.timer = self.create_timer(0.05, self.publish, clock=self.wall_clock)
 
     def receive(self, message):
-        if not all(math.isfinite(v) for v in (message.linear.x, message.angular.z)):
-            self.command = Twist()
-            self.received_at = -math.inf
-            return
-        self.command = Twist()
-        self.command.linear.x = message.linear.x
-        self.command.angular.z = message.angular.z
+        self.command = self.checked_command(message)
         self.received_at = time.monotonic()
 
+    def receive_navigation(self, message):
+        self.navigation = self.checked_command(message)
+        self.navigation_at = time.monotonic()
+
+    @staticmethod
+    def checked_command(message):
+        command = Twist()
+        if all(math.isfinite(v) for v in (message.linear.x, message.angular.z)):
+            command.linear.x = message.linear.x
+            command.angular.z = message.angular.z
+        return command
+
     def publish(self):
-        active = time.monotonic() - self.received_at <= self.timeout
-        self.publisher.publish(self.command if active else Twist())
+        now = time.monotonic()
+        command = Twist()
+        if now - self.received_at <= self.timeout:
+            command = self.command
+        elif now - self.navigation_at <= self.timeout:
+            command = self.navigation
+        self.publisher.publish(command)
 
 
 def main():

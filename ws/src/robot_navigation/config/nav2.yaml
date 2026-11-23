@@ -28,10 +28,9 @@ controller_server:
       required_movement_radius: 0.15
       movement_time_allowance: 25.0
     goal_checker:
-      plugin: robot_navigation::ReverseGoalChecker
+      plugin: nav2_controller::SimpleGoalChecker
       xy_goal_tolerance: 0.1
       yaw_goal_tolerance: 0.261799387799149
-      reverse_yaw_goal_tolerance: 0.08726646259971647
       stateful: false
     FollowPath:
       plugin: robot_navigation::DirectionRPP
@@ -75,8 +74,9 @@ planner_server:
       minimum_turning_radius: 4.5
       analytic_expansion_ratio: 3.5
       analytic_expansion_max_length: 15.0
-      non_straight_penalty: 1.2
-      cost_penalty: 3.5
+      reverse_penalty: 2.0
+      non_straight_penalty: 1.5
+      cost_penalty: 5.0
       retrospective_penalty: 0.015
       lookup_table_size: 25.0
       cache_obstacle_heuristic: false
@@ -247,4 +247,3 @@ navigation_guard:
     use_sim_time: true
     minimum_turning_radius: 3.0
     max_speed: 1.5
-    max_reverse_speed: 1.5
