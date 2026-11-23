@@ -28,6 +28,7 @@ def launch_setup(context):
             launch_arguments={
                 'gui': LaunchConfiguration('gui'),
                 'publish_wheel_tf': 'false',
+                'chassis_control': LaunchConfiguration('chassis_control'),
             }.items()),
         Node(package='rtabmap_sync', executable='rgbd_sync', name='rgbd_sync',
              namespace='rtabmap', output='screen', parameters=[config],
@@ -59,6 +60,8 @@ def generate_launch_description():
         DeclareLaunchArgument('start_sim', default_value='true',
                               description='Start the existing robot_sim Fortress simulation.'),
         DeclareLaunchArgument('gui', default_value='true', description='Show the Gazebo GUI.'),
+        DeclareLaunchArgument('chassis_control', default_value='independent',
+                              description='independent wheel control or legacy Ackermann plugin'),
         DeclareLaunchArgument('rviz', default_value='true', description='Show the map in RViz2.'),
         DeclareLaunchArgument('rtabmap_log_level', default_value='error',
                               description='RTAB-Map/RGB-D log level; use info for per-frame diagnostics.'),

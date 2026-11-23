@@ -3,6 +3,12 @@
   <xacro:arg name="camera_rate" default="60.0"/>
   <xacro:arg name="camera_width" default="1280"/>
   <xacro:arg name="camera_height" default="720"/>
+  <xacro:arg name="chassis_control" default="legacy"/>
+  <xacro:arg name="steering_p" default="8000.0"/>
+  <xacro:arg name="steering_i" default="2000.0"/>
+  <xacro:arg name="steering_integral_limit" default="1000.0"/>
+  <xacro:arg name="steering_d" default="800.0"/>
+  <xacro:arg name="steering_effort" default="3000.0"/>
   <!-- package:// is resolved by RViz's resource_retriever and stays portable across installs. -->
   <xacro:arg name="tire_mesh_path" default="package://robot_sim/worlds/meshes/robot_tire.obj"/>
 
@@ -148,6 +154,7 @@
   </gazebo>
 
   <gazebo>
+    <xacro:if value="${'$(arg chassis_control)' == 'legacy'}">
     <plugin filename="ignition-gazebo-ackermann-steering-system" name="gz::sim::systems::AckermannSteering">
       <left_joint>rear_left_wheel_joint</left_joint><right_joint>rear_right_wheel_joint</right_joint>
       <left_steering_joint>front_left_steering_joint</left_steering_joint>
@@ -160,6 +167,30 @@
       <frame_id>odom</frame_id><child_frame_id>base_footprint</child_frame_id>
       <odom_publish_frequency>30</odom_publish_frequency>
     </plugin>
+    </xacro:if>
+    <xacro:if value="${'$(arg chassis_control)' == 'independent'}">
+      <xacro:macro name="steering_servo" params="side">
+        <plugin filename="ignition-gazebo-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+          <joint_name>front_${side}_steering_joint</joint_name>
+          <topic>/model/robot_sim/front_${side}_angle</topic>
+          <p_gain>$(arg steering_p)</p_gain><i_gain>$(arg steering_i)</i_gain><d_gain>$(arg steering_d)</d_gain>
+          <i_max>$(arg steering_integral_limit)</i_max><i_min>-${float('$(arg steering_integral_limit)')}</i_min>
+          <cmd_max>$(arg steering_effort)</cmd_max><cmd_min>-${float('$(arg steering_effort)')}</cmd_min>
+          <initial_position>0</initial_position>
+          <!-- Force PID preserves physical steering dynamics. Never use ABS mode. -->
+          <use_velocity_commands>false</use_velocity_commands>
+        </plugin>
+      </xacro:macro>
+      <xacro:macro name="rear_drive" params="side">
+        <plugin filename="ignition-gazebo-joint-controller-system" name="gz::sim::systems::JointController">
+          <joint_name>rear_${side}_wheel_joint</joint_name>
+          <topic>/model/robot_sim/rear_${side}_speed</topic>
+          <initial_velocity>0</initial_velocity><use_force_commands>false</use_force_commands>
+        </plugin>
+      </xacro:macro>
+      <xacro:steering_servo side="left"/><xacro:steering_servo side="right"/>
+      <xacro:rear_drive side="left"/><xacro:rear_drive side="right"/>
+    </xacro:if>
     <plugin filename="ignition-gazebo-joint-state-publisher-system" name="ignition::gazebo::systems::JointStatePublisher">
       <topic>/model/robot_sim/joint_states</topic>
       <joint_name>front_left_wheel_joint</joint_name><joint_name>front_right_wheel_joint</joint_name>

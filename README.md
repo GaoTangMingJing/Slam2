@@ -67,6 +67,8 @@ ros2 launch robot_navigation navigation.launch.py controller:=mppi allow_reverse
 
 默认 `controller:=rpp`；切换控制器需要重启导航。MPPI 模式下，红线为全局路径、蓝线为参考路径、青绿色标记为优化后的预测轨迹，RPP 黄点和预测弧关闭。
 
+底盘默认 `chassis_control:=independent`：独立控制驱动轮速度和前轮转角，首次起步及前后换向时先停稳、等轮角到位再起步。切回原插件加 `chassis_control:=legacy`；切换必须完整重启仿真与导航，`start_sim:=false` 时由已启动的仿真决定底盘模式。建图也支持同一选项。
+
 
 关键参数（官方 RPP；修改配置时同步更新）：
 
@@ -85,8 +87,19 @@ ros2 launch robot_navigation navigation.launch.py controller:=mppi allow_reverse
 | 到点容差（位置 / 朝向） | 0.10 m / 15°（约 0.2618 rad） |
 | RPP 倒车最终终点容差（位置 / 朝向） | 0.10 m / 5°（约 0.08727 rad）；按规划最后一段方向判定，中间换向点仍为 15° |
 | 控制频率 / 地图分辨率 | 10 Hz / 0.1 m |
+| RViz 收到 Ctrl+C 后的退出等待上限 | 10 s，超时再发送 SIGTERM |
+| RViz 相机图像显示 | 默认开启；`rviz_camera:=false` 跳过加载图像显示插件，供退出崩溃排查 |
+| RViz 路径显示 | 默认开启；`rviz_paths:=false` 跳过加载全局路径、参考路径、前视点和预测轨迹显示，供退出崩溃排查 |
+| RViz 崩溃诊断 | 默认关闭；`debug_rviz:=true` 保存 `rviz_backtrace.txt` 到本次导航目录 |
 | 软代价膨胀半径 | 3.5 m |
 | 车身轮廓额外余量 `footprint_padding` | 0.10 m（全局、局部代价地图共用） |
+| 独立底盘停稳阈值 / 轮角到位容差 | 0.03 m/s / 左右轮均 ≤3°，持续 0.2 s |
+| 独立底盘停稳及转向等待上限 | 5 s；超时停车，需取消/零指令后再试 |
+| 独立底盘轮角指令变化速度上限 | 0.8 rad/s（约 45.8°/s） |
+| 独立底盘转向 PID（P / I / D）及力矩上限 | 8000 / 2000 / 800；积分项限幅 ±1000 N·m，总力矩限幅 ±3000 N·m，待仿真验证 |
+| 独立底盘控制周期 / 指令与反馈超时 | 0.02 s / 均 0.5 s |
+
+以上独立底盘参数仅 `chassis_control:=independent` 生效，配置在 `robot_sim/config/actuation.yaml`；导航启动会把速度上限、最小半径和加减速度从导航配置传给底盘，前后共用。`legacy` 保持原插件固定转向增益 1，没有换向等待。
 
 最低接近速度为终点调速参数，仍受曲率、障碍调速及速度平滑限制；实际到点停车效果需仿真验证。
 
@@ -95,6 +108,7 @@ ros2 launch robot_navigation navigation.launch.py controller:=mppi allow_reverse
 红色全局路径保持完整；RPP 每次仅接收当前方向段，到换向点满足现有位置和朝向容差后开放下一段。不增加停稳检查。蓝线为当前段参考路径。RPP 首次预测碰撞或其他控制计算异常时，立即下发停止、保留障碍地图并强制重新规划，不等待控制器超时或固定恢复延时；最多恢复重试一次，新路径仍不可执行则停止并报告失败。实际刹停仍受速度平滑和底盘响应影响。
 地图副本和导航用二维地图保存在 `navigation_runs/`。
 `record:=true` 的数据保存在本次目录的 `rosbag/`。
+独立底盘另录制 `/chassis/steering_target`、`/chassis/status` 和四个执行器指令；可与 `/joint_states` 对比。`/sim/cmd_vel` 表示底盘实际下发的等效速度指令，并非实测速度。
 详细操作及验证见 [docs/navigation.md](docs/navigation.md)。
 
 实现与实测记录见 [docs/mapping.md](docs/mapping.md)。
@@ -112,9 +126,10 @@ ros2 run robot_navigation park.py --bay 1
 橙色方框表示目标车身位置。车位坐标按默认地图原点设置，换原点时需校准，详见 [车位目标说明](docs/parking.md)。
 
 ## 6. 待解决
-1.再次规划
-2.等待换向
-3.减少小段规划
+1.可以增加重规划的频率。
+目前只有异常会重规划。
+
+
 
 MPPI 关键参数（`controller:=mppi`）：
 

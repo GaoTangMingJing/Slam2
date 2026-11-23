@@ -9,17 +9,30 @@ from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import xacro
+import yaml
 
 
 def launch_setup(context):
     share = get_package_share_directory('robot_sim')
+    mode = LaunchConfiguration('chassis_control').perform(context)
+    if mode not in ('independent','legacy'):
+        raise ValueError('chassis_control must be independent or legacy')
+    if mode == 'independent' and LaunchConfiguration('publish_wheel_tf').perform(context).lower() in ('true','1'):
+        raise ValueError('Wheel odometry TF requires chassis_control:=legacy; independent uses RGB-D odometry')
+    with open(os.path.join(share,'config','actuation.yaml')) as stream:
+        actuation = yaml.safe_load(stream)['independent_ackermann']['ros__parameters']
+    for key in ('max_speed','minimum_turning_radius','linear_acceleration','linear_deceleration'):
+        actuation[key] = float(LaunchConfiguration(key).perform(context))
     camera = {key: LaunchConfiguration(key).perform(context)
               for key in ('camera_rate', 'camera_width', 'camera_height')}
     if float(camera['camera_rate']) <= 0 or min(int(camera['camera_width']), int(camera['camera_height'])) <= 0:
         raise ValueError('Camera rate and image dimensions must be positive.')
     spawn_z = '0.03'
     description = xacro.process_file(
-        LaunchConfiguration('xacro_file').perform(context), mappings=camera).toxml()
+        LaunchConfiguration('xacro_file').perform(context), mappings={
+            **camera, 'chassis_control': mode,
+            **{k:str(actuation[k]) for k in ('steering_p','steering_i','steering_integral_limit',
+                                           'steering_d','steering_effort')}}).toxml()
     command = ['ign', 'gazebo', '-r', '-v', '3']
     if LaunchConfiguration('gui').perform(context).lower() not in ('true', '1'):
         command.append('-s')
@@ -49,7 +62,9 @@ def launch_setup(context):
             '-x', LaunchConfiguration('x'), '-y', LaunchConfiguration('y'),
             '-z', spawn_z, '-Y', LaunchConfiguration('yaw')], output='screen'),
         Node(package='ros_gz_bridge', executable='parameter_bridge', name='sim_bridge',
-             parameters=[{'config_file': os.path.join(share, 'config', 'bridge.yaml'),
+             arguments=['--ros-args', '--disable-rosout-logs'],
+             parameters=[{'config_file': os.path.join(share, 'config',
+                          'bridge_independent.yaml' if mode=='independent' else 'bridge.yaml'),
                           'use_sim_time': True}], output='screen'),
         # Off by default: visual odometry will own odom -> base_footprint later.
         Node(package='ros_gz_bridge', executable='parameter_bridge', name='wheel_tf_bridge',
@@ -58,13 +73,23 @@ def launch_setup(context):
              parameters=[{'use_sim_time': True}], condition=IfCondition(LaunchConfiguration('publish_wheel_tf'))),
         Node(package='robot_sim', executable='cmd_vel_watchdog.py',
              parameters=[{'timeout': 0.5}],
+             condition=IfCondition(str(mode=='legacy')),
              output='screen'),
+        Node(package='robot_sim', executable='independent_ackermann.py',
+             parameters=[{'use_sim_time': True, **actuation}],
+             condition=IfCondition(str(mode=='independent')), output='screen'),
     ]
 
 
 def generate_launch_description():
     share = get_package_share_directory('robot_sim')
+    with open(os.path.join(share,'config','actuation.yaml')) as stream:
+        actuation = yaml.safe_load(stream)['independent_ackermann']['ros__parameters']
     return LaunchDescription([
+        DeclareLaunchArgument('chassis_control', default_value='independent',
+                              description='independent wheel actuation with alignment, or legacy Ackermann plugin'),
+        *[DeclareLaunchArgument(k, default_value=str(actuation[k])) for k in
+          ('max_speed','minimum_turning_radius','linear_acceleration','linear_deceleration')],
         DeclareLaunchArgument('world', default_value=os.path.join(share, 'worlds', 'single_garage.sdf')),
         DeclareLaunchArgument('world_name', default_value='single_garage', description='SDF world element name'),
         DeclareLaunchArgument('xacro_file', default_value=os.path.join(share, 'urdf', 'robot_sim_compact.urdf.xacro')),

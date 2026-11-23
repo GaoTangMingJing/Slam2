@@ -78,6 +78,23 @@ def configure_displays(config, controller):
     return config
 
 
+def filter_rviz_displays(displays, *, show_camera, show_paths):
+    result = []
+    for display in displays:
+        display_class = display.get('Class')
+        topic = display.get('Topic', {}).get('Value')
+        if not show_camera and display_class == 'rviz_default_plugins/Image':
+            continue
+        if not show_paths and (display_class == 'rviz_default_plugins/Path' or
+                               topic in ('/trajectories', '/lookahead_point')):
+            continue
+        if 'Displays' in display:
+            display = {**display, 'Displays': filter_rviz_displays(
+                display['Displays'], show_camera=show_camera, show_paths=show_paths)}
+        result.append(display)
+    return result
+
+
 def launch_setup(context):
     share = Path(get_package_share_directory('robot_navigation'))
     slam = Path(get_package_share_directory('robot_slam'))
@@ -111,11 +128,31 @@ def launch_setup(context):
         'default_nav_through_poses_bt_xml': str(share / 'config/navigate_through_poses.xml'),
     })
     rviz_path = Path(LaunchConfiguration('rviz_config').perform(context))
-    if rviz_path.resolve() == (share / 'config/navigation.rviz').resolve():
-        display_config = configure_displays(yaml.safe_load(rviz_path.read_text()), controller)
+    default_rviz = rviz_path.resolve() == (share / 'config/navigation.rviz').resolve()
+    show_camera = LaunchConfiguration('rviz_camera').perform(context).lower() == 'true'
+    show_paths = LaunchConfiguration('rviz_paths').perform(context) == 'true'
+    if default_rviz or not show_camera or not show_paths:
+        display_config = yaml.safe_load(rviz_path.read_text())
+        if default_rviz:
+            configure_displays(display_config, controller)
+        if not show_camera or not show_paths:
+            manager = display_config['Visualization Manager']
+            manager['Displays'] = filter_rviz_displays(
+                manager['Displays'], show_camera=show_camera, show_paths=show_paths)
         rviz_path = session / 'navigation.rviz'
         rviz_path.write_text(yaml.safe_dump(display_config, sort_keys=False))
     runtime_params = session / 'nav2.yaml'
+    debug_rviz = LaunchConfiguration('debug_rviz').perform(context).lower() == 'true'
+    rviz_prefix = None
+    if debug_rviz:
+        import shutil
+        if not shutil.which('gdb'):
+            raise RuntimeError('debug_rviz requires gdb')
+        rviz_prefix = ['gdb -q -batch -ex "set pagination off" '
+                       '-ex "set debuginfod enabled off" '
+                       '-ex "set logging file ' + str(session / 'rviz_backtrace.txt') + '" '
+                       '-ex "set logging enabled on" -ex run '
+                       '-ex "thread apply all bt 20" --args']
     runtime_params.write_text(yaml.safe_dump(params))
     mapping_config = str(slam / 'config/mapping.yaml')
     actions = [
@@ -129,6 +166,12 @@ def launch_setup(context):
                                               'launch/sim.launch.py')),
             condition=IfCondition(LaunchConfiguration('start_sim')),
             launch_arguments={'gui': LaunchConfiguration('gui'), 'publish_wheel_tf': 'false',
+                              'chassis_control': LaunchConfiguration('chassis_control'),
+                              'max_speed': str(min(params['navigation_guard']['ros__parameters']['max_speed'],
+                                                   params['navigation_guard']['ros__parameters']['max_reverse_speed'])),
+                              'minimum_turning_radius': str(params['navigation_guard']['ros__parameters']['minimum_turning_radius']),
+                              'linear_acceleration': str(params['velocity_smoother']['ros__parameters']['max_accel'][0]),
+                              'linear_deceleration': str(abs(params['velocity_smoother']['ros__parameters']['max_decel'][0])),
                               'x': LaunchConfiguration('x'), 'y': LaunchConfiguration('y'),
                               'yaw': LaunchConfiguration('yaw')}.items()),
         Node(package='tf2_ros', executable='static_transform_publisher', name='rear_axle_tf',
@@ -202,6 +245,9 @@ def launch_setup(context):
                  '/lookahead_collision_arc', '/lookahead_point', '/trajectories', '/navigation/goal_footprint', '/odom', '/joint_states',
                  '/navigation/cmd_vel_raw', '/navigation/cmd_vel', '/cmd_vel', '/sim/cmd_vel',
                  '/sim/ground_truth', '/navigation/status', '/navigation/ready',
+                 '/chassis/steering_target', '/chassis/status',
+                 '/chassis/front_left_angle', '/chassis/front_right_angle',
+                 '/chassis/rear_left_speed', '/chassis/rear_right_speed',
                  '/global_costmap/costmap', '/local_costmap/costmap',
                  '/local_costmap/published_footprint', '/camera/obstacles',
                  '/rtabmap/odom_info', '/rtabmap/localization_pose',
@@ -217,6 +263,8 @@ def launch_setup(context):
         Node(package='robot_navigation', executable='navigation_guard.py', name='navigation_guard',
              output='screen', parameters=[str(runtime_params)]),
         Node(package='rviz2', executable='rviz2', name='navigation_rviz', output='screen',
+             prefix=rviz_prefix,
+             sigterm_timeout='10',
              parameters=[{'use_sim_time': True}],
              arguments=['-d', str(rviz_path)],
              condition=IfCondition(LaunchConfiguration('rviz'))),
@@ -229,8 +277,16 @@ def generate_launch_description():
         DeclareLaunchArgument('database_path', default_value='',
                               description='Map .db; empty selects the latest map with >=2 keyframes in ./maps.'),
         DeclareLaunchArgument('start_sim', default_value='true'),
+        DeclareLaunchArgument('chassis_control', default_value='independent',
+                              description='independent (stop/align before reversing), or legacy; restart simulation to switch'),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('rviz', default_value='true'),
+        DeclareLaunchArgument('rviz_camera', default_value='true', choices=['true', 'false'],
+                              description='Load RViz Image displays. Disable to diagnose exit crashes.'),
+        DeclareLaunchArgument('rviz_paths', default_value='true', choices=['true', 'false'],
+                              description='Load RViz path, lookahead point and MPPI trajectory displays.'),
+        DeclareLaunchArgument('debug_rviz', default_value='false',
+                              description='Run RViz under gdb and save exit backtrace in the navigation session'),
         DeclareLaunchArgument('record', default_value='false',
                               description='Record paths, commands, steering and diagnostic poses with rosbag2.'),
         DeclareLaunchArgument('controller', default_value='rpp',

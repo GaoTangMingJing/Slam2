@@ -31,7 +31,7 @@ ros2 launch robot_navigation navigation.launch.py allow_reverse:=true
 - 碰撞：由官方 RPP 按当前速度、角速度和完整车身轮廓预测，最长 1 s，并以当前前视点限制预测范围。
 - 运动约束：禁止原地旋转，普通 Dubins 规划不生成倒车段；启用倒车后负速度限为 1.5 m/s。最后一道命令门控按车轮极限将曲率限制到约 1/3 m，给 4.5 m 的规划弯道留出纠偏余量。
 - 任务：Nav2 行为树检查路径有效性，单目标路径仍有效时继续沿用；RPP 首次预测碰撞或其他控制计算异常即下发停止并进入强制重规划（failure_tolerance=0，无固定恢复等待），保留障碍地图，最多恢复重试一次。规划失败或新路径仍不可执行则报告失败，不自动盲目后退。实际刹停仍受速度平滑和底盘响应影响。
-- 输出：Nav2 RPP → 官方速度平滑器 → 定位/数据门控 → 原底盘看门狗 → Gazebo 官方 AckermannSteering。
+- 输出：Nav2 RPP → 官方速度平滑器 → 定位/数据门控 → 独立底盘控制节点 → Gazebo 官方关节控制插件。可用 `chassis_control:=legacy` 切回原看门狗与 AckermannSteering。
 
 控制更新 10 Hz，速度平滑 20 Hz；线加速度 0.5 m/s²、减速度 1.5 m/s²。
 到点要求后轴位置误差不超过 0.10 m、朝向误差不超过 15°（约 0.2618 rad），两者同时满足。
@@ -124,3 +124,31 @@ RPP cost_scaling_dist 同步改为 3.5 m，inflation_cost_scaling_factor 同步�
 park.py 现只把车位编号转换为目标位姿，调用普通 navigate_to 客户端；无独立入库规划器、ParkingPath、专用目标检查、准备位、曲线生成和停稳复核。全程共用正常导航配置，allow_reverse:=true 允许规划倒车，但不强制最终行驶方向。
 
 RPP 碰撞预测时间上限由 3 s 缩短为 1 s（max_allowed_time_to_collision_up_to_carrot=1.0），仍受前视点距离限制；车身轮廓、碰撞阈值和碰撞检查开关不变。此项不改变 RPP 的 1 s 前视时间参数，两者作用不同。
+
+导航 RViz 仍使用系统 rviz2；收到 Ctrl+C 后的退出宽限时间由默认 5 s 延长为 10 s，超时仍按 launch 机制发送 SIGTERM。此修改仅用于验证退出清理是否需要更长时间，不修改显示配置或信号处理实现。
+
+退出崩溃诊断：2026-11-20 16:37 的 parameter_bridge core 显示 Fast DDS DataWriterImpl::get_topic → delete_datawriter → destroy_publisher → rcl_logging_fini，发生在信号关闭线程。sim_bridge 添加 --disable-rosout-logs，规避该日志发布器释放路径，终端和文件日志保留；尚待复测，不能据此宣称整个桥接退出问题已解决。
+
+现有 RViz core 来自 11:16，显示 CallbackGroup 析构 → NodeBase/Node 析构 → VisualizerApp 析构，不能替代最近一次崩溃的证据。用 debug_rviz:=true 启动后，先手动关闭 RViz 窗口，再 Ctrl+C 退出导航；本次目录 rviz_backtrace.txt 保存 GDB 输出，用于定位最新退出崩溃。默认不开启调试；调试期间的退出返回码可能属于 GDB，应查看调用栈而非只看 launch 的进程状态。
+
+2026-11-23 复测使用 `rviz_camera:=false debug_rviz:=true`。手动关闭窗口后仍触发 SIGSEGV，调用栈为 `VisualizerApp::~VisualizerApp` → `rclcpp::Node::~Node` → `rclcpp::CallbackGroup::~CallbackGroup`，与 11:16 的 core 一致。移除图像插件未解决这条退出路径。单次调用栈只能定位崩溃位置，尚不足以确定资源生命周期问题的来源。此前同样移除图像插件的运行中，桥接、Nav2、RTAB-Map 和 Gazebo 在 Ctrl+C 后正常退出。
+
+同日 15:00 在上述设置上增加 `rviz_paths:=false`。生成的配置已移除图像、全局路径、参考路径、预测弧、前视点及 MPPI 轨迹显示。关窗仍在 `CallbackGroup::~CallbackGroup` 同一指令地址触发 SIGSEGV，说明加载这些路径显示并非复现这条崩溃路径的必要条件。
+
+## 独立底盘与换向等待（2026-11-20）
+
+仿真、建图、导航启动默认 chassis_control:=independent；legacy 为原 AckermannSteering 插件。需完整重启仿真切换。新模式移除 AckermannSteering，分别使用两个官方 JointPositionController（力矩 PID）控制前轮转向、两个 JointController 控制后轮转速，每个关节只有一个控制者。相机、几何、视觉里程计和导航算法保持原样；新模式不再产生旧插件的 /sim/wheel_odom 与 wheel_tf，定位继续使用纯 RGB-D。
+
+independent_ackermann.py 接收门控后的 /cmd_vel，/navigation/cmd_vel_raw 仅提供换向意图，不能绕过门控授权移动。进入导航意图模式后，原始意图失效也停车；独立建图遥控无该话题时直接使用 /cmd_vel。取消/零意图撤销待起步请求，停车时保持轮角而非自动回正。
+
+首次起步或方向改变：BRAKING（保持原轮角制动）→ ALIGNING（后轮为零，设置下一方向轮角）→ DRIVING。停稳按实际左右后轮速度的平均值乘轮半径判断，阈值 0.03 m/s；双侧轮角及已下发轮角指令均需在目标 3° 内持续 0.2 s。等待期间新有效意图会更新目标，取消立即撤销待起步请求。停稳及转向最多等待 5 s，超时锁定停车直至零意图/取消。等待超时的终态不直接伪造 Nav2 成功或失败，Nav2 仍使用其进展检查。
+
+指令与关节反馈使用 0.5 s 墙钟看门狗；状态机计时、限加速度与转角斜坡使用仿真时间。两轮按同一曲率插值，维持 Ackermann 几何，各侧角度指令变化不超过 0.8 rad/s。放行后重新按 0.5 m/s² 加速，制动上限 1.5 m/s²，均前后共用。导航启动把 guard 的速度/半径和 smoother 的加减速度传入底盘；基础与等待/PID 参数在 robot_sim/config/actuation.yaml。
+
+诊断：/chassis/status 为 IDLE/BRAKING/ALIGNING/DRIVING 或停止原因；/chassis/steering_target 是送给位置 PID 的左右目标轮角；/joint_states 是实际值；/sim/cmd_vel 是等效下发指令，不是真实车速。record:=true 自动录制这些话题及四个执行器通道。
+
+已完成离线状态机、取消/超时/数据中断、几何与限速、两种模式 SDF 转换及桥接检查；尚未运行实际仿真。建议先测试简单前进转弯，再测试同一车位任务，观察换向时车是否停住后转轮再起步。力矩 PID 的实际响应和最终停车精度需要仿真复测，不能用离线检查替代。
+
+16:17 用户日志显示 ALIGNING 超时后日志级别切换触发 Humble RcutilsLogger 的 ValueError，导致底盘节点退出。已将 ERROR/INFO 拆成独立调用位置，并用真实 Humble logger 回归检查 IDLE→ALIGNING→ALIGNMENT_TIMEOUT→SHUTDOWN 不抛异常。超时日志新增目标轮角、实际轮角和轮速，方便无录制情况下定位。
+
+辅助分析使用的是较早的 nav_20261120_161543_755144 录制，并非用户此次未录制的运行：目标约 -12.03°/-19.55°，实际稳定约 -7.27°/-14.66°。I=0 时存在约 5° 的稳态差，符合静摩擦负载下比例控制残差；当前只读关节反馈也约为 -7.28°/-14.66°。转向 I 改为 2000，积分输出限幅 ±1000 N·m，总力矩仍限幅 ±3000 N·m；P=8000、D=800、3° 放行条件及 5 s 保护不变。简化摩擦负载模型中 5 s 残差由约 4.75° 降至 1.39°，这只是选参检查，修复后的真实 Gazebo 起步需完整重启后复测。

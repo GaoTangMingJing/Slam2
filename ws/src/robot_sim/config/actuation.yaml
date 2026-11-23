@@ -1,0 +1,23 @@
+independent_ackermann:
+  ros__parameters:
+    wheelbase: 1.6
+    track_width: 3.0
+    wheel_radius: 0.45
+    minimum_turning_radius: 3.0
+    max_speed: 1.5
+    linear_acceleration: 0.5
+    linear_deceleration: 1.5
+    steering_rate: 0.8
+    stopped_speed: 0.03
+    steering_tolerance: 0.05235987755982989
+    settle_time: 0.2
+    alignment_timeout: 5.0
+    command_timeout: 0.5
+    feedback_timeout: 0.5
+    control_period: 0.02
+    # Force PID for the official Gazebo JointPositionController (not ABS mode).
+    steering_p: 8000.0
+    steering_i: 2000.0
+    steering_integral_limit: 1000.0
+    steering_d: 800.0
+    steering_effort: 3000.0
