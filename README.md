@@ -155,6 +155,9 @@ ros2 run robot_navigation park.py --bay 1
 
 现在我想测试在不同光照条件下，导航的效果。是否还能定位。
 
+4.增加转弯响应速度
+提高导航速度
+
 
 MPPI 关键参数（`controller:=mppi`）：
 
