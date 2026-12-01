@@ -51,6 +51,23 @@ ros2 run robot_slam check_rgbd.py
 指定文件名可加 `database_path:=/绝对路径/新地图.db`，已有文件会被拒绝覆盖。
 数据库可用 `rtabmap-databaseViewer maps/你的地图.db` 查看、导出点云。
 
+### Jetson 真机建图
+
+在 Jetson 的 `slam2-camera` 容器内运行，容器需能访问 D435i 并已安装 `ros-humble-realsense2-camera`。
+
+```bash
+source /opt/ros/humble/setup.bash
+cd /slam2/ws
+colcon build --symlink-install --base-paths src/robot_slam
+cd /slam2
+source ws/install/setup.bash
+ros2 launch robot_slam real_mapping.launch.py
+```
+
+默认相机在车体中心上方 `0.50 m`，镜头水平朝前。用 `camera_x/y/z`（米）和 `camera_roll/pitch/yaw`（弧度）启动参数填写实测外参，例如 `camera_z:=0.50`。数据库保存在 `maps/real_时间戳.db`，按 `Ctrl+C` 正常退出后保存。
+
+终端显示 `Camera TF ready; starting RTAB-Map` 后才启动建图。真机默认后台建图，可订阅 `/camera/camera/color/image_raw`、`/map` 和 `/rtabmap/cloud_map` 查看输出。建图结束后可在笔记本用 `rtabmap-databaseViewer` 打开复制过来的 `.db`。
+
 ## 4. 使用地图导航
 
 先正常退出建图，再启动导航（同样先初始化环境）：

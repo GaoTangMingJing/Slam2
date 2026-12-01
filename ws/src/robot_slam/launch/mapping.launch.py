@@ -21,6 +21,7 @@ def launch_setup(context):
     database.parent.mkdir(parents=True, exist_ok=True)
     config = str(share / 'config/mapping.yaml')
     clock = {'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)}
+    transform_wait = ParameterValue(LaunchConfiguration('wait_for_transform'), value_type=float)
     # RTAB-Map also uses these reliability settings when publishing RGB-D and odometry.
     camera_qos = ParameterValue(LaunchConfiguration('camera_qos'), value_type=int)
     return [
@@ -45,7 +46,9 @@ def launch_setup(context):
                          ('depth/image', LaunchConfiguration('depth_topic')),
                          ('rgb/camera_info', LaunchConfiguration('camera_info_topic'))]),
         Node(package='rtabmap_odom', executable='rgbd_odometry', name='rgbd_odometry',
-             namespace='rtabmap', output='screen', parameters=[config, clock, {'qos': camera_qos}],
+             namespace='rtabmap', output='screen', parameters=[config, clock, {
+                 'qos': camera_qos, 'wait_for_transform': transform_wait,
+             }],
              arguments=['--ros-args', '--log-level', LaunchConfiguration('rtabmap_log_level')],
              remappings=[('odom', '/odom')]),
         Node(package='rtabmap_slam', executable='rtabmap', name='rtabmap',
@@ -54,6 +57,7 @@ def launch_setup(context):
                         '--log-level', LaunchConfiguration('rtabmap_log_level')],
              parameters=[config, clock, {
                  'database_path': str(database), 'qos_image': camera_qos, 'qos_odom': camera_qos,
+                 'wait_for_transform': transform_wait,
              }],
              remappings=[('odom', '/odom'), ('map', '/map')],
              sigterm_timeout='30'),
@@ -79,6 +83,8 @@ def generate_launch_description():
                               description='Allow timestamp differences between camera inputs.'),
         DeclareLaunchArgument('camera_qos', default_value='1',
                               description='RGB-D input QoS reliability: 1 reliable, 2 best effort.'),
+        DeclareLaunchArgument('wait_for_transform', default_value='0.2',
+                              description='Maximum transform lookup wait in seconds.'),
         DeclareLaunchArgument('gui', default_value='true', description='Show the Gazebo GUI.'),
         DeclareLaunchArgument('chassis_control', default_value='independent',
                               description='independent wheel control or legacy Ackermann plugin'),
