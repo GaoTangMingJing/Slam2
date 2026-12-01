@@ -6,3 +6,7 @@ navigation_runs/
 __pycache__/
 *.pyc
 .pytest_cache/
+tools/
+docs/
+*.docx
+*.txt

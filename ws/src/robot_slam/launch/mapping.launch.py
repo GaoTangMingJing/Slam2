@@ -1,6 +1,5 @@
-"""Start Fortress and pure RGB-D mapping; every run creates a new database."""
+"""Start pure RGB-D mapping; every run creates a new database."""
 from datetime import datetime
-import os
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
@@ -8,8 +7,10 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+from launch_ros.substitutions import FindPackageShare
 
 
 def launch_setup(context):
@@ -19,11 +20,14 @@ def launch_setup(context):
         raise FileExistsError(f'Mapping needs a new database path; already exists: {database}')
     database.parent.mkdir(parents=True, exist_ok=True)
     config = str(share / 'config/mapping.yaml')
+    clock = {'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)}
+    # RTAB-Map also uses these reliability settings when publishing RGB-D and odometry.
+    camera_qos = ParameterValue(LaunchConfiguration('camera_qos'), value_type=int)
     return [
         LogInfo(msg=f'RGB-D mapping database: {database} (saved on Ctrl+C)'),
         IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(os.path.join(
-                get_package_share_directory('robot_sim'), 'launch/sim.launch.py')),
+            PythonLaunchDescriptionSource(PathJoinSubstitution([
+                FindPackageShare('robot_sim'), 'launch', 'sim.launch.py'])),
             condition=IfCondition(LaunchConfiguration('start_sim')),
             launch_arguments={
                 'gui': LaunchConfiguration('gui'),
@@ -31,24 +35,30 @@ def launch_setup(context):
                 'chassis_control': LaunchConfiguration('chassis_control'),
             }.items()),
         Node(package='rtabmap_sync', executable='rgbd_sync', name='rgbd_sync',
-             namespace='rtabmap', output='screen', parameters=[config],
+             namespace='rtabmap', output='screen',
+             parameters=[config, clock, {
+                 'approx_sync': ParameterValue(LaunchConfiguration('approx_sync'), value_type=bool),
+                 'qos': camera_qos, 'qos_camera_info': camera_qos,
+             }],
              arguments=['--ros-args', '--log-level', LaunchConfiguration('rtabmap_log_level')],
-             remappings=[('rgb/image', '/camera/color/image_raw'),
-                         ('depth/image', '/camera/depth/image_raw'),
-                         ('rgb/camera_info', '/camera/color/camera_info')]),
+             remappings=[('rgb/image', LaunchConfiguration('rgb_topic')),
+                         ('depth/image', LaunchConfiguration('depth_topic')),
+                         ('rgb/camera_info', LaunchConfiguration('camera_info_topic'))]),
         Node(package='rtabmap_odom', executable='rgbd_odometry', name='rgbd_odometry',
-             namespace='rtabmap', output='screen', parameters=[config],
+             namespace='rtabmap', output='screen', parameters=[config, clock, {'qos': camera_qos}],
              arguments=['--ros-args', '--log-level', LaunchConfiguration('rtabmap_log_level')],
              remappings=[('odom', '/odom')]),
         Node(package='rtabmap_slam', executable='rtabmap', name='rtabmap',
              namespace='rtabmap', output='screen',
              arguments=[LaunchConfiguration('rtabmap_core_log_level'), '--ros-args',
                         '--log-level', LaunchConfiguration('rtabmap_log_level')],
-             parameters=[config, {'database_path': str(database)}],
+             parameters=[config, clock, {
+                 'database_path': str(database), 'qos_image': camera_qos, 'qos_odom': camera_qos,
+             }],
              remappings=[('odom', '/odom'), ('map', '/map')],
              sigterm_timeout='30'),
         Node(package='rviz2', executable='rviz2', name='mapping_rviz',
-             output='screen', parameters=[{'use_sim_time': True}],
+             output='screen', parameters=[clock],
              arguments=['-d', str(share / 'config/mapping.rviz')],
              condition=IfCondition(LaunchConfiguration('rviz'))),
     ]
@@ -59,6 +69,16 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('start_sim', default_value='true',
                               description='Start the existing robot_sim Fortress simulation.'),
+        DeclareLaunchArgument('use_sim_time', default_value='true',
+                              description='Use /clock; set false for a physical camera.'),
+        DeclareLaunchArgument('rgb_topic', default_value='/camera/color/image_raw'),
+        DeclareLaunchArgument('depth_topic', default_value='/camera/depth/image_raw',
+                              description='Depth aligned to the RGB image.'),
+        DeclareLaunchArgument('camera_info_topic', default_value='/camera/color/camera_info'),
+        DeclareLaunchArgument('approx_sync', default_value='false',
+                              description='Allow timestamp differences between camera inputs.'),
+        DeclareLaunchArgument('camera_qos', default_value='1',
+                              description='RGB-D input QoS reliability: 1 reliable, 2 best effort.'),
         DeclareLaunchArgument('gui', default_value='true', description='Show the Gazebo GUI.'),
         DeclareLaunchArgument('chassis_control', default_value='independent',
                               description='independent wheel control or legacy Ackermann plugin'),
