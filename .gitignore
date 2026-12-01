@@ -8,5 +8,5 @@ __pycache__/
 .pytest_cache/
 /tools/
 /docs/
-*.docx
+/*.docx
 /*.txt
