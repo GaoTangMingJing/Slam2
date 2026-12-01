@@ -1,7 +1,0 @@
-image: garage.pgm
-resolution: 0.1
-origin: [-1.05, -8.59293, 0.0]
-negate: 0
-occupied_thresh: 0.5
-free_thresh: 0.196
-

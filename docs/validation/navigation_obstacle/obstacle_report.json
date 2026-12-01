@@ -1,6 +1,0 @@
-{
-  "obstacle_detected_in_global_costmap": true,
-  "minimum_full_footprint_clearance_m": 0.3523662939945662,
-  "footprint_overlap_samples": 0,
-  "maximum_truth_lateral_displacement_m": 2.826695585405974
-}
