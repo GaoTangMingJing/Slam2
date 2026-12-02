@@ -53,7 +53,15 @@ ros2 run robot_slam check_rgbd.py
 
 ### Jetson 真机建图
 
-在 Jetson 的 `slam2-camera` 容器内运行，容器需能访问 D435i 并已安装 `ros-humble-realsense2-camera`。
+先在 Jetson 宿主终端启动 `slam2`，再接入 D435i 并进入容器：
+
+```bash
+docker start slam2
+/home/jetson/Slam2/deploy/jetson/attach_realsense.sh
+docker exec -it --user "$(id -u):$(id -g)" -e HOME=/tmp slam2 bash
+```
+
+相机重新插拔后，先停止建图，再在宿主终端重跑 `attach_realsense.sh`，然后重新启动建图。容器内需已安装 `ros-humble-realsense2-camera`。
 
 ```bash
 source /opt/ros/humble/setup.bash
