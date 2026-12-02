@@ -58,7 +58,7 @@ ros2 run robot_slam check_rgbd.py
 ```bash
 docker start slam2
 /home/jetson/Slam2/deploy/jetson/attach_realsense.sh
-docker exec -it --user "$(id -u):$(id -g)" -e HOME=/tmp slam2 bash
+docker exec -it --user jetson -e HOME=/home/jetson slam2 bash
 ```
 
 相机重新插拔后，先停止建图，再在宿主终端重跑 `attach_realsense.sh`，然后重新启动建图。容器内需已安装 `ros-humble-realsense2-camera`。
@@ -74,7 +74,30 @@ ros2 launch robot_slam real_mapping.launch.py
 
 默认相机在车体中心上方 `0.50 m`，镜头水平朝前。用 `camera_x/y/z`（米）和 `camera_roll/pitch/yaw`（弧度）启动参数填写实测外参，例如 `camera_z:=0.50`。数据库保存在 `maps/real_时间戳.db`，按 `Ctrl+C` 正常退出后保存。
 
-终端显示 `Camera TF ready; starting RTAB-Map` 后才启动建图。真机默认后台建图，可订阅 `/camera/camera/color/image_raw`、`/map` 和 `/rtabmap/cloud_map` 查看输出。建图结束后可在笔记本用 `rtabmap-databaseViewer` 打开复制过来的 `.db`。
+终端显示 `Camera TF ready; starting RTAB-Map` 后才启动建图。真机默认后台建图。彩色图、对齐深度图和内参沿用仿真的 `/camera/color/image_raw`、`/camera/depth/image_raw`、`/camera/color/camera_info` 和 `/camera/depth/camera_info`。建图结束后可在笔记本用 `rtabmap-databaseViewer` 打开复制过来的 `.db`。
+
+#### 在笔记本实时查看
+
+`slam2` 使用 Docker 主机网络。Jetson 和笔记本连到同一个局域网，使用相同的 ROS 域。用手机热点时，在容器里运行建图命令**之前**设置：
+
+```bash
+export FASTRTPS_DEFAULT_PROFILES_FILE=/slam2/deploy/jetson/fastdds_wifi.xml
+```
+
+把 Jetson 上的配置通过 Git 同步到笔记本后，在笔记本本地终端运行：
+
+```bash
+cd /home/jia/Robotic/Slam2
+source /opt/ros/humble/setup.bash
+export FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/deploy/jetson/fastdds_wifi.xml"
+rviz2 -d ws/src/robot_slam/config/mapping.rviz
+```
+
+仿真和真机共用这份 RViz 配置，显示彩色图、二维地图、RTAB-Map 彩色点云和关键帧。车体模型默认关闭，仿真时可以在左侧勾选 `Robot` 显示。如果静止时打开 RViz 后地图仍为空，在另一容器终端加载 ROS 2 环境和相同的 Fast DDS 配置，请求重发已有地图：
+
+```bash
+ros2 service call /rtabmap/rtabmap/publish_map rtabmap_msgs/srv/PublishMap   '{global_map: true, optimized: true, graph_only: false}'
+```
 
 ## 4. 使用地图导航
 
