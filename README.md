@@ -53,28 +53,65 @@ ros2 run robot_slam check_rgbd.py
 
 ### Jetson 真机建图
 
-先在 Jetson 宿主终端启动 `slam2`，再接入 D435i 并进入容器：
+#### 启动和进入容器
+
+在 Jetson 宿主终端运行：
 
 ```bash
-docker start slam2
+docker ps -a            # 查看容器
+docker start slam2      # 启动容器
+# 需要建图时接入 D435i，只看代码或编译时可跳过下一行
 /home/jetson/Slam2/deploy/jetson/attach_realsense.sh
 docker exec -it --user jetson -e HOME=/home/jetson slam2 bash
 ```
 
-相机重新插拔后，先停止建图，再在宿主终端重跑 `attach_realsense.sh`，然后重新启动建图。容器内需已安装 `ros-humble-realsense2-camera`。
+进入后，容器里的 `/slam2` 对应板子上的 `/home/jetson/Slam2`。相机重新插拔后，先停止建图，再在宿主终端重跑 `attach_realsense.sh`，然后重新启动建图。容器内需已安装 `ros-humble-realsense2-camera`。
+
+#### 编译和建图
 
 ```bash
+# 编译
 source /opt/ros/humble/setup.bash
 cd /slam2/ws
 colcon build --symlink-install --base-paths src/robot_slam
+
+# 建图
 cd /slam2
 source ws/install/setup.bash
 ros2 launch robot_slam real_mapping.launch.py
 ```
 
-默认相机在车体中心上方 `0.50 m`，镜头水平朝前。用 `camera_x/y/z`（米）和 `camera_roll/pitch/yaw`（弧度）启动参数填写实测外参，例如 `camera_z:=0.50`。数据库保存在 `maps/real_时间戳.db`，按 `Ctrl+C` 正常退出后保存。
+默认相机在车体中心上方 `0.50 m`，镜头水平朝前。用 `camera_x/y/z`（米）和 `camera_roll/pitch/yaw`（弧度）启动参数填写实测外参，例如 `camera_z:=0.50`。数据库保存在 `maps/real_时间戳.db`。
 
 终端显示 `Camera TF ready; starting RTAB-Map` 后才启动建图。真机默认后台建图。彩色图、对齐深度图和内参沿用仿真的 `/camera/color/image_raw`、`/camera/depth/image_raw`、`/camera/color/camera_info` 和 `/camera/depth/camera_info`。建图结束后可在笔记本用 `rtabmap-databaseViewer` 打开复制过来的 `.db`。
+
+#### 退出和停止容器
+
+建图时先在建图终端按 `Ctrl+C`，等数据库保存完成。输入 `exit` 会回到 Jetson 宿主终端，容器仍在运行。需要停止整个容器时，在宿主终端运行：
+
+```bash
+docker stop slam2
+```
+
+#### 在 Jetson 桌面查看 RViz
+在 Jetson 桌面终端把显示授权传给容器，再进入容器：
+
+```bash
+xauth extract - "$DISPLAY" | docker exec -i --user jetson slam2 \
+  sh -c 'umask 077; cat > /tmp/slam2-rviz.Xauthority'
+
+docker exec -it --user jetson -e HOME=/home/jetson \
+  -e DISPLAY="$DISPLAY" -e XAUTHORITY=/tmp/slam2-rviz.Xauthority slam2 bash
+```
+
+进入后打开共享建图配置：
+
+```bash
+source /opt/ros/humble/setup.bash
+rviz2 -d /slam2/ws/src/robot_slam/config/mapping.rviz
+```
+
+如果建图终端设置了 `FASTRTPS_DEFAULT_PROFILES_FILE`，在运行 RViz 前也设置同一个值。
 
 #### 在笔记本实时查看
 
