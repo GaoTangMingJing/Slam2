@@ -79,7 +79,7 @@ def generate_launch_description():
                 'publish_tf': True,
                 'enable_sync': True,
                 'align_depth.enable': True,
-                'clip_distance': 4.0,
+                'clip_distance': 3.0,
                 'spatial_filter.enable': ParameterValue(
                     LaunchConfiguration('depth_spatial_filter'), value_type=bool),
                 'spatial_filter.filter_smooth_alpha': 0.25,

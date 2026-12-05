@@ -51,6 +51,23 @@ ros2 run robot_slam check_rgbd.py
 指定文件名可加 `database_path:=/绝对路径/新地图.db`，已有文件会被拒绝覆盖。
 数据库可用 `rtabmap-databaseViewer maps/你的地图.db` 查看、导出点云。
 
+### 笔记本直连 D435i 建图
+
+用 USB 3 将 D435i 接到笔记本。在笔记本桌面的终端启动，使用本机的 ROS 2 Humble 和 `ros-humble-realsense2-camera`。如果工作区还没编译，先看[编译步骤](#1-编译)。
+
+```bash
+cd /home/jia/Robotic/Slam2
+source /opt/ros/humble/setup.bash
+source ws/install/setup.bash
+ros2 launch robot_slam real_mapping.launch.py
+```
+
+等终端显示 `Camera TF ready; starting RTAB-Map`，并在 RViz 中看到彩色画面和初始点云，再缓慢移动相机。转弯时让画面持续看到一部分已经扫过的区域。建图输入的有效深度上限为 3 m，RViz 默认显示彩色累计点云和二维占据地图。
+
+结束时在启动终端按 `Ctrl+C`，等进程退出并保存数据库。文件位于 `maps/real_时间戳.db`，完整路径会打印在启动终端里。
+
+如果启动报 `VIDIOC_S_FMT` 或 `Device or resource busy`，先退出已运行的建图、RealSense Viewer 或独立预览，再启动一套建图。建图期间用预览脚本的 `--use-running-camera` 订阅现有相机话题。
+
 ### Jetson 真机建图
 
 #### 启动和进入容器
@@ -85,7 +102,7 @@ ros2 launch robot_slam real_mapping.launch.py
 
 真机彩色图为 `640×480 @ 60 FPS`，原生深度为 `848×480 @ 60 FPS`，对齐深度为 `640×480`。视觉里程计处理上限仍为 30 Hz。RViz 使用 RGB 原色、逐像素生成点云、1 cm 体素和 10 m 显示范围；这些显示参数会增加绘制负担。
 
-真机建图和独立预览使用空间滤波 `alpha=0.25`、`magnitude=2`、`delta=30`，4 m 以外的深度标为无效，预览色标为 0–4 m。建图默认关闭补洞和时间滤波。可加 `depth_spatial_filter:=false` 对照关闭空间滤波的效果，或加 `depth_temporal_filter:=true` 试用轻度时间滤波（当前帧权重 0.75），观察移动时是否出现拖影。
+真机建图和独立预览使用空间滤波 `alpha=0.25`、`magnitude=2`、`delta=30`。真机建图把 3 m 以外的深度标为无效，再将对齐深度送给 RTAB-Map。可用 `./test/realsense_preview.py --use-running-camera --max-depth 3` 查看建图输入，色标范围为 0–3 m。独立预览默认使用 4 m 限距和 0–4 m 色标。建图默认关闭补洞和时间滤波。可加 `depth_spatial_filter:=false` 对照关闭空间滤波的效果，或加 `depth_temporal_filter:=true` 试用轻度时间滤波（当前帧权重 0.75），观察移动时是否出现拖影。
 
 终端显示 `Camera TF ready; starting RTAB-Map` 后才启动建图。真机建图默认自动打开 RViz。无显示环境或在笔记本远程查看时，启动建图加 `rviz:=false`。彩色图、对齐深度图和内参沿用仿真的 `/camera/color/image_raw`、`/camera/depth/image_raw`、`/camera/color/camera_info` 和 `/camera/depth/camera_info`。建图结束后可在笔记本用 `rtabmap-databaseViewer` 打开复制过来的 `.db`。
 
@@ -115,7 +132,7 @@ ros2 bag record -o "$bag" \
 | `real_20261203_204420_190785.db`，1、44、106、132 | 1.71–1.79 m | 27–38 mm | 116 mm |
 | `real_20261203_210213_743377.db`，1、27、29、31 | 1.17–1.51 m | 22–35 mm | 45 mm |
 
-这两组样本拼接后都比单帧更厚。深度和估计位姿都会影响结果，历史数据缺少独立位姿参考。最新一份 `real_20261203_212552_266261.db` 的 310 帧数据中，最大有效深度是 3.977 m，可作为当前 4 m 限距的离线核对。
+这两组样本拼接后都比单帧更厚。深度和估计位姿都会影响结果，历史数据缺少独立位姿参考。`real_20261203_212552_266261.db` 的 310 帧数据中，最大有效深度是 3.977 m，与当时的 4 m 限距一致。
 
 #### 退出和停止容器
 
