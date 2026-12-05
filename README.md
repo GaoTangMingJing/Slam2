@@ -1,6 +1,6 @@
 # 农机自主泊车
 
-项目使用 ROS 2 Humble。仿真用 Gazebo Fortress、RTAB-Map 和 Nav2，已实现建图、导航和编号车位泊车。真机使用 Scout Mini、Jetson Orin NX 和 RealSense D435i，目前已跑通 RGB-D 建图，闭环导航和泊车待验证。
+项目使用 ROS 2 Humble。仿真用 Gazebo Fortress、RTAB-Map 和 Nav2，已实现建图、导航和编号车位泊车。真机使用 Scout Mini、Jetson Orin NX 和 RealSense D435i，目前处于 SLAM 方案探索阶段。
 
 ## 仿真
 
@@ -73,6 +73,12 @@ ros2 run robot_sim parked_cars.py delete --all
 
 ## 真机
 
+### 当前问题与下一步
+
+现有 RealSense D435i 在真机测试中测得的深度持续波动，无法提供精确的深度数据，因此当前 RGB-D 方案无法完成精确的 SLAM。
+
+下一步先了解 COLMAP 和 SfM，再探索如何实现真机 SLAM。具体方法待定，方案须独立于轮式里程计。
+
 ### 在 Jetson 建图
 
 将 D435i 接入 Jetson 的 USB 3。在 Jetson **宿主终端**运行下面的命令。容器需安装 `ros-humble-realsense2-camera`，仓库挂载到 `/slam2`。
@@ -100,7 +106,7 @@ Jetson 当前配置为 RGB 640×480、原始深度 848×480，均为 **30 FPS**�
 
 #### 笔记本直连 D435i
 
-笔记本安装 ROS 2 Humble 和 `ros-humble-realsense2-camera`，完成仿真章节的工作区编译后，回到项目根目录加载环境，将启动命令换成 `ros2 launch robot_slam real_mapping.launch.py rviz:=false`。笔记本若仍检出 `0f20b1c`，采集为 60 FPS，Jetson 的 30 FPS 和默认关闭 RViz 从 `5f9eff8` 起生效。
+笔记本安装 ROS 2 Humble 和 `ros-humble-realsense2-camera`，完成仿真章节的工作区编译后，回到项目根目录加载环境，将启动命令换成 `ros2 launch robot_slam real_mapping.launch.py rviz:=false`。
 
 ### 单独启动 RViz
 
