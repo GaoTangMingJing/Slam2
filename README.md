@@ -62,7 +62,7 @@ source ws/install/setup.bash
 ros2 launch robot_slam real_mapping.launch.py
 ```
 
-等终端显示 `Camera TF ready; starting RTAB-Map`，并在 RViz 中看到彩色画面和初始点云，再缓慢移动相机。转弯时让画面持续看到一部分已经扫过的区域。建图输入的有效深度上限为 3 m，RViz 默认显示彩色累计点云和二维占据地图。
+等终端显示 `Camera TF ready; starting RTAB-Map` 后，再缓慢移动相机。转弯时让画面持续看到一部分已经扫过的区域。建图输入的有效深度上限为 3 m。需要看彩色图像、累计点云和二维占据地图时，在另一个桌面终端运行 `rviz2 -d ws/src/robot_slam/config/real_mapping.rviz`。
 
 结束时在启动终端按 `Ctrl+C`，等进程退出并保存数据库。文件位于 `maps/real_时间戳.db`，完整路径会打印在启动终端里。
 
@@ -100,17 +100,17 @@ ros2 launch robot_slam real_mapping.launch.py
 
 默认相机在车体中心上方 `0.50 m`，镜头水平朝前。用 `camera_x/y/z`（米）和 `camera_roll/pitch/yaw`（弧度）启动参数填写实测外参，例如 `camera_z:=0.50`。数据库保存在 `maps/real_时间戳.db`。
 
-真机彩色图为 `640×480 @ 60 FPS`，原生深度为 `848×480 @ 60 FPS`，对齐深度为 `640×480`。视觉里程计处理上限仍为 30 Hz。RViz 使用 RGB 原色、逐像素生成点云、1 cm 体素和 10 m 显示范围；这些显示参数会增加绘制负担。
+真机彩色图为 `640×480 @ 30 FPS`，原生深度为 `848×480 @ 30 FPS`，对齐深度为 `640×480`。视觉里程计处理上限仍为 30 Hz。RViz 使用 RGB 原色、逐像素生成点云、1 cm 体素和 10 m 显示范围；这些显示参数会增加绘制负担。
 
 真机建图和独立预览使用空间滤波 `alpha=0.25`、`magnitude=2`、`delta=30`。真机建图把 3 m 以外的深度标为无效，再将对齐深度送给 RTAB-Map。可用 `./test/realsense_preview.py --use-running-camera --max-depth 3` 查看建图输入，色标范围为 0–3 m。独立预览默认使用 4 m 限距和 0–4 m 色标。建图默认关闭补洞和时间滤波。可加 `depth_spatial_filter:=false` 对照关闭空间滤波的效果，或加 `depth_temporal_filter:=true` 试用轻度时间滤波（当前帧权重 0.75），观察移动时是否出现拖影。
 
-终端显示 `Camera TF ready; starting RTAB-Map` 后才启动建图。真机建图默认自动打开 RViz。无显示环境或在笔记本远程查看时，启动建图加 `rviz:=false`。彩色图、对齐深度图和内参沿用仿真的 `/camera/color/image_raw`、`/camera/depth/image_raw`、`/camera/color/camera_info` 和 `/camera/depth/camera_info`。建图结束后可在笔记本用 `rtabmap-databaseViewer` 打开复制过来的 `.db`。
+终端显示 `Camera TF ready; starting RTAB-Map` 后才启动建图。真机建图默认只启动相机和 SLAM。需要看地图时，可[单独启动 RViz](#在-jetson-桌面查看-rviz)，也可在建图命令后加 `rviz:=true` 一起启动。彩色图、对齐深度图和内参沿用仿真的 `/camera/color/image_raw`、`/camera/depth/image_raw`、`/camera/color/camera_info` 和 `/camera/depth/camera_info`。建图结束后可在笔记本用 `rtabmap-databaseViewer` 打开复制过来的 `.db`。
 
 #### 录制短路线，排查墙面变厚
 
 用当前参数建图。选一面有清晰边界的墙或隔板，起步前静止约 10 秒，中间包含直行和转弯，最后回到起点，尽量朝同一方向停稳约 10 秒。跑完保留建图生成的 `.db` 和同一趟 rosbag。
 
-在同一个 Jetson 容器的第二个终端运行。若建图终端设置了 ROS 域或 Fast DDS 配置，此处使用相同设置。当前图像话题按 60 FPS 估算约写入 5.5 GB/分钟，录制前检查本地磁盘空间，先录一趟短路线。
+在同一个 Jetson 容器的第二个终端运行。若建图终端设置了 ROS 域或 Fast DDS 配置，此处使用相同设置。当前图像话题按 30 FPS 估算约写入 2.8 GB/分钟，录制前检查本地磁盘空间，先录一趟短路线。
 
 ```bash
 cd /slam2
@@ -143,7 +143,7 @@ docker stop slam2
 ```
 
 #### 在 Jetson 桌面查看 RViz
-在 Jetson 桌面终端把显示授权传给容器，再进入容器：
+启动建图后，在 Jetson 桌面的另一个终端把显示授权传给容器，再进入容器：
 
 ```bash
 xauth extract - "$DISPLAY" | docker exec -i --user jetson slam2 \
@@ -153,7 +153,14 @@ docker exec -it --user jetson -e HOME=/home/jetson \
   -e DISPLAY="$DISPLAY" -e XAUTHORITY=/tmp/slam2-rviz.Xauthority slam2 bash
 ```
 
-进入后按上面的建图命令启动，RViz 会自动打开。
+在这个容器终端单独启动 RViz：
+
+```bash
+cd /slam2
+source /opt/ros/humble/setup.bash
+source ws/install/setup.bash
+rviz2 -d ws/src/robot_slam/config/real_mapping.rviz
+```
 
 如果建图终端设置了 `FASTRTPS_DEFAULT_PROFILES_FILE`，在运行 RViz 前也设置同一个值。
 
