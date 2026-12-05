@@ -63,7 +63,7 @@ def launch_setup(context):
              sigterm_timeout='30'),
         Node(package='rviz2', executable='rviz2', name='mapping_rviz',
              output='screen', parameters=[clock],
-             arguments=['-d', str(share / 'config/mapping.rviz')],
+             arguments=['-d', LaunchConfiguration('rviz_config')],
              condition=IfCondition(LaunchConfiguration('rviz'))),
     ]
 
@@ -89,6 +89,9 @@ def generate_launch_description():
         DeclareLaunchArgument('chassis_control', default_value='independent',
                               description='independent wheel control or legacy Ackermann plugin'),
         DeclareLaunchArgument('rviz', default_value='true', description='Show the map in RViz2.'),
+        DeclareLaunchArgument('rviz_config', default_value=PathJoinSubstitution([
+            FindPackageShare('robot_slam'), 'config', 'mapping.rviz']),
+            description='RViz2 configuration file.'),
         DeclareLaunchArgument('rtabmap_log_level', default_value='error',
                               description='RTAB-Map/RGB-D log level; use info for per-frame diagnostics.'),
         DeclareLaunchArgument('rtabmap_core_log_level', default_value='--uerror',

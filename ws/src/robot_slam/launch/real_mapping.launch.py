@@ -4,13 +4,14 @@ from datetime import datetime
 from pathlib import Path
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, EmitEvent, GroupAction, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, EmitEvent, IncludeLaunchDescription
 from launch.actions import RegisterEventHandler
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
-from launch_ros.actions import Node, SetRemap
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
 
@@ -42,7 +43,9 @@ def generate_launch_description():
             launch_arguments={
                 'start_sim': 'false',
                 'use_sim_time': 'false',
-                'rviz': 'false',
+                'rviz': LaunchConfiguration('rviz'),
+                'rviz_config': PathJoinSubstitution([
+                    FindPackageShare('robot_slam'), 'config', 'real_mapping.rviz']),
                 'database_path': LaunchConfiguration('database_path'),
                 'camera_qos': '2',
                 'wait_for_transform': '5.0',
@@ -53,27 +56,50 @@ def generate_launch_description():
         *extrinsics,
         DeclareLaunchArgument('database_path', default_value=str(database),
                               description='Path to a new RTAB-Map database.'),
+        DeclareLaunchArgument('rviz', default_value='true', choices=['true', 'false'],
+                              description='Show the real-camera map in RViz2.'),
+        DeclareLaunchArgument('depth_spatial_filter', default_value='true',
+                              choices=['true', 'false'],
+                              description='Smooth depth within each frame while preserving edges.'),
+        DeclareLaunchArgument('depth_temporal_filter', default_value='false',
+                              choices=['true', 'false'],
+                              description='Apply light temporal smoothing without filling invalid pixels.'),
         RegisterEventHandler(OnProcessExit(target_action=wait_camera_tf, on_exit=start_mapping)),
         Node(package='tf2_ros', executable='static_transform_publisher',
              name='camera_mount_tf', output='screen', arguments=transform_arguments),
-        GroupAction(forwarding=False, actions=[
-            SetRemap(src='/camera/camera/color/image_raw', dst='/camera/color/image_raw'),
-            SetRemap(src='/camera/camera/color/camera_info', dst='/camera/color/camera_info'),
-            SetRemap(src='/camera/camera/aligned_depth_to_color/image_raw',
-                     dst='/camera/depth/image_raw'),
-            SetRemap(src='/camera/camera/aligned_depth_to_color/camera_info',
-                     dst='/camera/depth/camera_info'),
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(PathJoinSubstitution([
-                    FindPackageShare('realsense2_camera'), 'launch', 'rs_launch.py'])),
-                launch_arguments={
-                    'camera_namespace': 'camera',
-                    'camera_name': 'camera',
-                    'enable_sync': 'true',
-                    'align_depth.enable': 'true',
-                    'rgb_camera.color_profile': '640x480x30',
-                    'depth_module.depth_profile': '640x480x30',
-                }.items()),
-        ]),
+        Node(
+            package='realsense2_camera', executable='realsense2_camera_node',
+            namespace='camera', name='camera', output='screen', emulate_tty=True,
+            parameters=[{
+                'enable_color': True,
+                'enable_depth': True,
+                'enable_gyro': False,
+                'enable_accel': False,
+                'enable_motion': False,
+                'publish_tf': True,
+                'enable_sync': True,
+                'align_depth.enable': True,
+                'clip_distance': 4.0,
+                'spatial_filter.enable': ParameterValue(
+                    LaunchConfiguration('depth_spatial_filter'), value_type=bool),
+                'spatial_filter.filter_smooth_alpha': 0.25,
+                'spatial_filter.filter_magnitude': 2,
+                'spatial_filter.filter_smooth_delta': 30,
+                'spatial_filter.holes_fill': 0,
+                'temporal_filter.enable': ParameterValue(
+                    LaunchConfiguration('depth_temporal_filter'), value_type=bool),
+                'temporal_filter.filter_smooth_alpha': 0.75,
+                'temporal_filter.holes_fill': 0,
+                'hole_filling_filter.enable': False,
+                'rgb_camera.color_profile': '640x480x60',
+                'depth_module.depth_profile': '848x480x60',
+            }],
+            remappings=[
+                ('/camera/camera/color/image_raw', '/camera/color/image_raw'),
+                ('/camera/camera/color/camera_info', '/camera/color/camera_info'),
+                ('/camera/camera/aligned_depth_to_color/image_raw', '/camera/depth/image_raw'),
+                ('/camera/camera/aligned_depth_to_color/camera_info', '/camera/depth/camera_info'),
+            ],
+        ),
         wait_camera_tf,
     ])

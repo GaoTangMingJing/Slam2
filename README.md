@@ -83,7 +83,39 @@ ros2 launch robot_slam real_mapping.launch.py
 
 默认相机在车体中心上方 `0.50 m`，镜头水平朝前。用 `camera_x/y/z`（米）和 `camera_roll/pitch/yaw`（弧度）启动参数填写实测外参，例如 `camera_z:=0.50`。数据库保存在 `maps/real_时间戳.db`。
 
-终端显示 `Camera TF ready; starting RTAB-Map` 后才启动建图。真机默认后台建图。彩色图、对齐深度图和内参沿用仿真的 `/camera/color/image_raw`、`/camera/depth/image_raw`、`/camera/color/camera_info` 和 `/camera/depth/camera_info`。建图结束后可在笔记本用 `rtabmap-databaseViewer` 打开复制过来的 `.db`。
+真机彩色图为 `640×480 @ 60 FPS`，原生深度为 `848×480 @ 60 FPS`，对齐深度为 `640×480`。视觉里程计处理上限仍为 30 Hz。RViz 使用 RGB 原色、逐像素生成点云、1 cm 体素和 10 m 显示范围；这些显示参数会增加绘制负担。
+
+真机建图和独立预览使用空间滤波 `alpha=0.25`、`magnitude=2`、`delta=30`，4 m 以外的深度标为无效，预览色标为 0–4 m。建图默认关闭补洞和时间滤波。可加 `depth_spatial_filter:=false` 对照关闭空间滤波的效果，或加 `depth_temporal_filter:=true` 试用轻度时间滤波（当前帧权重 0.75），观察移动时是否出现拖影。
+
+终端显示 `Camera TF ready; starting RTAB-Map` 后才启动建图。真机建图默认自动打开 RViz。无显示环境或在笔记本远程查看时，启动建图加 `rviz:=false`。彩色图、对齐深度图和内参沿用仿真的 `/camera/color/image_raw`、`/camera/depth/image_raw`、`/camera/color/camera_info` 和 `/camera/depth/camera_info`。建图结束后可在笔记本用 `rtabmap-databaseViewer` 打开复制过来的 `.db`。
+
+#### 录制短路线，排查墙面变厚
+
+用当前参数建图。选一面有清晰边界的墙或隔板，起步前静止约 10 秒，中间包含直行和转弯，最后回到起点，尽量朝同一方向停稳约 10 秒。跑完保留建图生成的 `.db` 和同一趟 rosbag。
+
+在同一个 Jetson 容器的第二个终端运行。若建图终端设置了 ROS 域或 Fast DDS 配置，此处使用相同设置。当前图像话题按 60 FPS 估算约写入 5.5 GB/分钟，录制前检查本地磁盘空间，先录一趟短路线。
+
+```bash
+cd /slam2
+source /opt/ros/humble/setup.bash
+source ws/install/setup.bash
+bag="maps/depth_check_$(date +%Y%m%d_%H%M%S)"
+ros2 bag record -o "$bag" \
+  /camera/color/image_raw /camera/depth/image_raw \
+  /camera/color/camera_info /camera/depth/camera_info \
+  /tf /tf_static /odom /rtabmap/mapGraph
+```
+
+确认录制终端已订阅这些话题后再开始走路线。结束时先按 `Ctrl+C` 停录，运行 `ros2 bag info "$bag"` 检查各话题有消息，再退出建图让数据库保存。如果容器的项目目录已有本地脚本 `test/measure_wall.py`，可在静止段从另一终端运行它，测中心区域的有效比例、帧间深度波动和单帧平整度。分析累计点云时，选取同一墙面，用同样的图像区域计算单帧和按位姿拼接后的点到拟合平面 P95。
+
+2026-12-05 离线复查 12 月 3 日真机数据。对隔板中心取图像宽、高各 1/4 的矩形区域：
+
+| RTAB-Map 数据库与帧 ID | 中心深度 | 单帧点到平面 P95 | 四帧按图优化位姿拼接后的 P95 |
+|---|---:|---:|---:|
+| `real_20261203_204420_190785.db`，1、44、106、132 | 1.71–1.79 m | 27–38 mm | 116 mm |
+| `real_20261203_210213_743377.db`，1、27、29、31 | 1.17–1.51 m | 22–35 mm | 45 mm |
+
+这两组样本拼接后都比单帧更厚。深度和估计位姿都会影响结果，历史数据缺少独立位姿参考。最新一份 `real_20261203_212552_266261.db` 的 310 帧数据中，最大有效深度是 3.977 m，可作为当前 4 m 限距的离线核对。
 
 #### 退出和停止容器
 
@@ -104,12 +136,7 @@ docker exec -it --user jetson -e HOME=/home/jetson \
   -e DISPLAY="$DISPLAY" -e XAUTHORITY=/tmp/slam2-rviz.Xauthority slam2 bash
 ```
 
-进入后打开共享建图配置：
-
-```bash
-source /opt/ros/humble/setup.bash
-rviz2 -d /slam2/ws/src/robot_slam/config/mapping.rviz
-```
+进入后按上面的建图命令启动，RViz 会自动打开。
 
 如果建图终端设置了 `FASTRTPS_DEFAULT_PROFILES_FILE`，在运行 RViz 前也设置同一个值。
 
@@ -127,10 +154,10 @@ export FASTRTPS_DEFAULT_PROFILES_FILE=/slam2/deploy/jetson/fastdds_wifi.xml
 cd /home/jia/Robotic/Slam2
 source /opt/ros/humble/setup.bash
 export FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/deploy/jetson/fastdds_wifi.xml"
-rviz2 -d ws/src/robot_slam/config/mapping.rviz
+rviz2 -d ws/src/robot_slam/config/real_mapping.rviz
 ```
 
-仿真和真机共用这份 RViz 配置，显示彩色图、二维地图、RTAB-Map 彩色点云和关键帧。车体模型默认关闭，仿真时可以在左侧勾选 `Robot` 显示。如果静止时打开 RViz 后地图仍为空，在另一容器终端加载 ROS 2 环境和相同的 Fast DDS 配置，请求重发已有地图：
+真机 RViz 配置显示彩色图、二维地图、RTAB-Map 彩色点云和关键帧。如果静止时打开 RViz 后地图仍为空，在另一容器终端加载 ROS 2 环境和相同的 Fast DDS 配置，请求重发已有地图：
 
 ```bash
 ros2 service call /rtabmap/rtabmap/publish_map rtabmap_msgs/srv/PublishMap   '{global_map: true, optimized: true, graph_only: false}'
